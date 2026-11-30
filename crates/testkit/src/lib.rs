@@ -23,3 +23,36 @@ pub async fn fresh_pool() -> PgPool {
         .await
         .expect("connect to test db")
 }
+
+/// The query plan Postgres picks for `sql`, which is explained, not run.
+/// Test tables are nearly empty, so the planner would always scan them
+/// whole; sequential scans are priced out here so it picks any index that
+/// fits, and a `Seq Scan` left in the plan means no index fits.
+pub async fn plan(pool: &PgPool, sql: &str) -> String {
+    let mut conn = pool.acquire().await.expect("acquire");
+    sqlx::query("SET enable_seqscan = off")
+        .execute(&mut *conn)
+        .await
+        .expect("disable seqscan");
+    let lines: Vec<String> = sqlx::query_scalar(&format!("EXPLAIN {sql}"))
+        .fetch_all(&mut *conn)
+        .await
+        .unwrap_or_else(|e| panic!("EXPLAIN {sql}: {e}"));
+    sqlx::query("RESET enable_seqscan")
+        .execute(&mut *conn)
+        .await
+        .expect("reset seqscan");
+    lines.join("\n")
+}
+
+/// Panics unless every query in `sqls` can be answered without reading a
+/// whole table.
+pub async fn assert_indexed(pool: &PgPool, sqls: &[&str]) {
+    for sql in sqls {
+        let plan = plan(pool, sql).await;
+        assert!(
+            !plan.contains("Seq Scan"),
+            "full table scan for:\n{sql}\n{plan}"
+        );
+    }
+}
