@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use listings::{Filter, Listing, ListingsService, Status};
 use sqlx::PgPool;
 
@@ -131,7 +133,11 @@ impl SitesService {
         else {
             return Ok(None);
         };
-        let hidden = self.hidden_listings(site.owner_id).await?;
+        let hidden: HashSet<i64> = self
+            .hidden_listings(site.owner_id)
+            .await?
+            .into_iter()
+            .collect();
         let listings = self
             .available_listings(site.owner_id)
             .await?
