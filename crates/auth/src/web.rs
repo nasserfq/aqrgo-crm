@@ -96,7 +96,11 @@ impl AuthWeb {
             service,
             config,
             apple: AppleVerifier::new(APP_BUNDLE_ID, apple_keys),
-            http: reqwest::Client::new(),
+            http: reqwest::Client::builder()
+                .connect_timeout(std::time::Duration::from_secs(5))
+                .timeout(std::time::Duration::from_secs(15))
+                .build()
+                .unwrap_or_else(|_| reqwest::Client::new()),
         }
     }
 }

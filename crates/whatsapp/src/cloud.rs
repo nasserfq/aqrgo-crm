@@ -140,7 +140,11 @@ impl CloudApi {
     /// For tests: talk to a fake Graph API.
     pub fn with_base_url(base_url: String, token: String, phone_number_id: String) -> Self {
         Self {
-            http: reqwest::Client::new(),
+            http: reqwest::Client::builder()
+                .connect_timeout(std::time::Duration::from_secs(5))
+                .timeout(std::time::Duration::from_secs(15))
+                .build()
+                .unwrap_or_else(|_| reqwest::Client::new()),
             base_url: base_url.trim_end_matches('/').to_string(),
             token,
             phone_number_id,

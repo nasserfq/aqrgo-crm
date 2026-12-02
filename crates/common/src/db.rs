@@ -20,8 +20,10 @@ pub async fn migrate_module(
     sqlx::query(&format!("SET search_path TO {schema}"))
         .execute(&mut *conn)
         .await?;
-    migrator.run(&mut *conn).await?;
+    let res = migrator.run(&mut *conn).await;
     // Do not hand a connection with a changed search_path back to the pool.
-    sqlx::query("RESET search_path").execute(&mut *conn).await?;
+    let reset = sqlx::query("RESET search_path").execute(&mut *conn).await;
+    res?;
+    reset?;
     Ok(())
 }

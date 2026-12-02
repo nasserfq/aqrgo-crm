@@ -12,7 +12,7 @@ use std::{collections::HashMap, future::Future, pin::Pin, sync::Arc, time::Durat
 use serde::Serialize;
 use serde_json::Value;
 use sqlx::PgPool;
-use tokio::sync::Notify;
+use tokio::sync::{watch, Notify};
 
 pub const SCHEMA: &str = "jobs";
 pub static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("./migrations");
@@ -133,13 +133,22 @@ impl Worker {
 
     /// Runs until the process exits.
     pub async fn run(self) {
-        let mut last_housekeeping = tokio::time::Instant::now() - Duration::from_secs(3600);
+        let (_tx, rx) = watch::channel(false);
+        self.run_until(rx).await;
+    }
+
+    /// Runs until `shutdown` becomes `true`, finishing any in-flight job first.
+    pub async fn run_until(self, mut shutdown: watch::Receiver<bool>) {
+        let mut last_housekeeping: Option<tokio::time::Instant> = None;
         loop {
-            if last_housekeeping.elapsed() > Duration::from_secs(600) {
+            if *shutdown.borrow() {
+                break;
+            }
+            if last_housekeeping.is_none_or(|t| t.elapsed() > Duration::from_secs(600)) {
                 if let Err(e) = self.housekeeping().await {
                     tracing::warn!(error = %e, "jobs housekeeping failed");
                 }
-                last_housekeeping = tokio::time::Instant::now();
+                last_housekeeping = Some(tokio::time::Instant::now());
             }
             match self.run_one().await {
                 Ok(true) => continue,
@@ -147,6 +156,11 @@ impl Worker {
                 Err(e) => tracing::warn!(error = %e, "jobs worker error"),
             }
             tokio::select! {
+                changed = shutdown.changed() => {
+                    if changed.is_err() || *shutdown.borrow() {
+                        break;
+                    }
+                }
                 _ = self.jobs.wake.notified() => {}
                 _ = tokio::time::sleep(Duration::from_secs(5)) => {}
             }
@@ -174,9 +188,11 @@ impl Worker {
             Ok(()) => {
                 sqlx::query(
                     "UPDATE jobs.jobs SET status = 'done', payload = '{}'::jsonb, last_error = NULL,
-                     locked_at = NULL, updated_at = now() WHERE id = $1",
+                     locked_at = NULL, updated_at = now()
+                     WHERE id = $1 AND status = 'running' AND attempts = $2",
                 )
                 .bind(job.id)
+                .bind(job.attempts)
                 .execute(&self.jobs.pool)
                 .await?;
             }
@@ -195,12 +211,13 @@ impl Worker {
                         payload = CASE WHEN $2 THEN '{}'::jsonb ELSE payload END,
                         run_at = now() + make_interval(secs => $3),
                         last_error = $4, locked_at = NULL, updated_at = now()
-                     WHERE id = $1",
+                     WHERE id = $1 AND status = 'running' AND attempts = $5",
                 )
                 .bind(job.id)
                 .bind(give_up)
                 .bind(backoff_secs(job.attempts) as f64)
                 .bind(err)
+                .bind(job.attempts)
                 .execute(&self.jobs.pool)
                 .await?;
             }
@@ -215,6 +232,7 @@ impl Worker {
         sqlx::query(
             "UPDATE jobs.jobs SET
                 status = CASE WHEN attempts >= max_attempts THEN 'failed' ELSE 'queued' END,
+                payload = CASE WHEN attempts >= max_attempts THEN '{}'::jsonb ELSE payload END,
                 last_error = COALESCE(last_error, 'interrupted (app restarted mid-job)'),
                 locked_at = NULL, updated_at = now()
              WHERE status = 'running' AND locked_at < now() - interval '15 minutes'",

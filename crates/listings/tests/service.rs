@@ -199,3 +199,35 @@ async fn keeps_building_details_and_finds_them() {
     };
     assert_eq!(svc.list(1, &filter).await.unwrap().len(), 1);
 }
+
+#[tokio::test]
+async fn edit_without_date_preserves_original_listed_on() {
+    let svc = service().await;
+    let historical = chrono::NaiveDate::from_ymd_opt(2025, 1, 15).unwrap();
+    let created = svc
+        .create(
+            1,
+            ListingInput {
+                listed_on: Some(historical),
+                ..land("الملقا")
+            },
+            Source::Web,
+        )
+        .await
+        .unwrap();
+    assert_eq!(created.listed_on, historical);
+
+    let updated = svc
+        .update(
+            1,
+            created.id,
+            ListingInput {
+                listed_on: None,
+                ..land("النرجس")
+            },
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(updated.listed_on, historical);
+}

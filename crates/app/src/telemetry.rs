@@ -67,7 +67,7 @@ impl SentryConfig {
     }
 }
 
-/// Removes query strings from the request attached to an event.
+/// Removes query strings and headers from the request attached to an event.
 pub fn scrub_event(
     mut event: sentry::protocol::Event<'static>,
 ) -> sentry::protocol::Event<'static> {
@@ -79,6 +79,7 @@ pub fn scrub_event(
 
 fn scrub_request(r: &mut sentry::protocol::Request) {
     r.query_string = None;
+    r.headers.clear();
     if let Some(url) = r.url.as_mut() {
         url.set_query(None);
         url.set_fragment(None);
@@ -142,19 +143,23 @@ mod tests {
     }
 
     #[test]
-    fn query_strings_are_dropped() {
+    fn query_strings_and_headers_are_dropped() {
+        let mut req = sentry::protocol::Request {
+            url: "https://aqrgo.com/auth/google/callback?code=secret&state=x"
+                .parse()
+                .ok(),
+            query_string: Some("code=secret&state=x".into()),
+            ..Default::default()
+        };
+        req.headers
+            .insert("x-telegram-bot-api-secret-token".into(), "secret".into());
         let event = sentry::protocol::Event {
-            request: Some(sentry::protocol::Request {
-                url: "https://aqrgo.com/auth/google/callback?code=secret&state=x"
-                    .parse()
-                    .ok(),
-                query_string: Some("code=secret&state=x".into()),
-                ..Default::default()
-            }),
+            request: Some(req),
             ..Default::default()
         };
         let r = scrub_event(event).request.unwrap();
         assert_eq!(r.query_string, None);
+        assert!(r.headers.is_empty());
         assert_eq!(
             r.url.unwrap().as_str(),
             "https://aqrgo.com/auth/google/callback"

@@ -224,7 +224,9 @@ pub fn register(
                 match o {
                     SendOutcome::Ok => {}
                     SendOutcome::DeviceGone => {
-                        service.forget(&m.to).await.map_err(|e| e.to_string())?
+                        if let Err(e) = service.forget(&m.to).await {
+                            tracing::warn!(error = %e, "could not drop expired push token");
+                        }
                     }
                     // Don't retry the whole batch for one phone: the others already got it.
                     SendOutcome::Failed(e) => {
@@ -247,7 +249,11 @@ pub struct ExpoSender {
 impl ExpoSender {
     pub fn new(access_token: Option<String>) -> Self {
         Self {
-            http: reqwest::Client::new(),
+            http: reqwest::Client::builder()
+                .connect_timeout(std::time::Duration::from_secs(5))
+                .timeout(std::time::Duration::from_secs(15))
+                .build()
+                .unwrap_or_else(|_| reqwest::Client::new()),
             access_token,
         }
     }
@@ -295,10 +301,11 @@ impl PushSender for ExpoSender {
             }
             let res = req.send().await.map_err(|e| format!("Expo push: {e}"))?;
             let status = res.status();
-            let answer: Value = res.json().await.map_err(|e| format!("Expo push: {e}"))?;
             if !status.is_success() {
-                return Err(format!("Expo push HTTP {status}: {answer}"));
+                let body = res.text().await.unwrap_or_default();
+                return Err(format!("Expo push HTTP {status}: {body}"));
             }
+            let answer: Value = res.json().await.map_err(|e| format!("Expo push: {e}"))?;
             outcomes.extend(parse_expo_response(&answer, chunk.len())?);
         }
         Ok(outcomes)

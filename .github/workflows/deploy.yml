@@ -158,6 +158,8 @@ jobs:
       APP_REVIEW_CODE: ${{ secrets.APP_REVIEW_CODE }}
       SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
       SENTRY_RELEASE: ${{ github.sha }}
+      GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GHCR_ACTOR: ${{ github.actor }}
     steps:
       - uses: actions/checkout@v4
       - name: Copy compose files to the server
@@ -177,9 +179,10 @@ jobs:
           username: ${{ secrets.SSH_USER }}
           key: ${{ secrets.SSH_KEY }}
           port: ${{ secrets.SSH_PORT || 22 }}
-          envs: DEPLOY_DIR,APP_DOMAIN,IMAGE,AWS_BEARER_TOKEN_BEDROCK,AWS_ACCESS_KEY_ID,AWS_SECRET_ACCESS_KEY,TELEGRAM_BOT_TOKEN,GOOGLE_CLIENT_ID,GOOGLE_CLIENT_SECRET,APPLE_WEB_CLIENT_ID,TYPESAFE_API_KEY,EXPO_ACCESS_TOKEN,APP_REVIEW_EMAIL,APP_REVIEW_CODE,SENTRY_DSN,SENTRY_RELEASE,WHATSAPP_TOKEN,WHATSAPP_PHONE_NUMBER_ID,WHATSAPP_APP_SECRET,WHATSAPP_VERIFY_TOKEN
+          envs: DEPLOY_DIR,APP_DOMAIN,IMAGE,GHCR_TOKEN,GHCR_ACTOR,AWS_BEARER_TOKEN_BEDROCK,AWS_ACCESS_KEY_ID,AWS_SECRET_ACCESS_KEY,TELEGRAM_BOT_TOKEN,GOOGLE_CLIENT_ID,GOOGLE_CLIENT_SECRET,APPLE_WEB_CLIENT_ID,TYPESAFE_API_KEY,EXPO_ACCESS_TOKEN,APP_REVIEW_EMAIL,APP_REVIEW_CODE,SENTRY_DSN,SENTRY_RELEASE,WHATSAPP_TOKEN,WHATSAPP_PHONE_NUMBER_ID,WHATSAPP_APP_SECRET,WHATSAPP_VERIFY_TOKEN
           script: |
             set -e
+            umask 077
             cd "$DEPLOY_DIR"
             if [ ! -f .env ]; then
               # First deploy: start from the template and generate the local secrets.
@@ -199,7 +202,7 @@ jobs:
               printf '%s=%s\n' "$name" "$value" >> .env.new
               chmod 600 .env.new && mv .env.new .env
             done
-            echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+            printf '%s\n' "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_ACTOR" --password-stdin
             # Remember the deployed image so a manual `docker compose up` uses it too.
             if grep -q '^APP_IMAGE=' .env; then sed -i "s|^APP_IMAGE=.*|APP_IMAGE=$IMAGE|" .env; else echo "APP_IMAGE=$IMAGE" >> .env; fi
             export APP_IMAGE="$IMAGE"

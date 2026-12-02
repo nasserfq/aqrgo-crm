@@ -342,6 +342,16 @@ async fn a_site_address_never_opens_the_crm() {
         let (status, _, _, _) = call(&app, on_host("alnukhba.localhost", path)).await;
         assert_eq!(status, StatusCode::NOT_FOUND, "{path}");
     }
+    // Unknown or multi-level hosts arriving via the catch-all proxy never reach the CRM.
+    for host in ["evil.com", "admin.localhost", "a.b.localhost"] {
+        for path in ["/", "/login"] {
+            let (status, _, _, _) = call(&app, on_host(host, path)).await;
+            assert_eq!(status, StatusCode::NOT_FOUND, "{host}{path}");
+        }
+        // Internal container health checks still pass on any host.
+        let (status, _, _, _) = call(&app, on_host(host, "/healthz")).await;
+        assert_eq!(status, StatusCode::OK, "{host}/healthz");
+    }
     // The main address is untouched.
     let (status, _, _, _) = call(&app, on_host("localhost", "/login")).await;
     assert_eq!(status, StatusCode::OK);
@@ -396,6 +406,7 @@ async fn an_agent_uploads_a_logo_for_their_site() {
         .await
         .unwrap();
     assert_eq!(res.status(), StatusCode::OK, "owner preview");
+    assert_eq!(res.headers()[header::CACHE_CONTROL], "private, no-store");
 }
 
 #[tokio::test]

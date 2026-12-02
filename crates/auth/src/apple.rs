@@ -15,6 +15,7 @@ use serde::Deserialize;
 pub const ISSUER: &str = "https://appleid.apple.com";
 const KEYS_URL: &str = "https://appleid.apple.com/auth/keys";
 const KEYS_TTL: Duration = Duration::from_secs(6 * 60 * 60);
+const REFRESH_COOLDOWN: Duration = Duration::from_secs(60);
 
 /// Where Apple's public keys come from (Apple's site in production, a fixed set in tests).
 #[async_trait::async_trait]
@@ -23,18 +24,33 @@ pub trait AppleKeys: Send + Sync {
 }
 
 /// Fetches Apple's keys over HTTPS and keeps them for a few hours.
-#[derive(Default)]
 pub struct AppleHttpKeys {
     http: reqwest::Client,
     cache: Mutex<Option<(Instant, JwkSet)>>,
 }
 
+impl Default for AppleHttpKeys {
+    fn default() -> Self {
+        let http = reqwest::Client::builder()
+            .connect_timeout(Duration::from_secs(5))
+            .timeout(Duration::from_secs(15))
+            .build()
+            .unwrap_or_else(|_| reqwest::Client::new());
+        Self {
+            http,
+            cache: Mutex::new(None),
+        }
+    }
+}
+
 #[async_trait::async_trait]
 impl AppleKeys for AppleHttpKeys {
     async fn keys(&self, refresh: bool) -> Result<JwkSet, String> {
-        if !refresh {
-            if let Some((at, set)) = self.cache.lock().expect("apple keys lock").as_ref() {
-                if at.elapsed() < KEYS_TTL {
+        {
+            let guard = self.cache.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some((at, set)) = guard.as_ref() {
+                let max_age = if refresh { REFRESH_COOLDOWN } else { KEYS_TTL };
+                if at.elapsed() < max_age {
                     return Ok(set.clone());
                 }
             }
@@ -49,7 +65,7 @@ impl AppleKeys for AppleHttpKeys {
             .json()
             .await
             .map_err(|e| e.to_string())?;
-        *self.cache.lock().expect("apple keys lock") = Some((Instant::now(), set.clone()));
+        *self.cache.lock().unwrap_or_else(|e| e.into_inner()) = Some((Instant::now(), set.clone()));
         Ok(set)
     }
 }

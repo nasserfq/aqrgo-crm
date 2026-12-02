@@ -159,6 +159,7 @@ async fn run(cfg: Config) -> anyhow::Result<()> {
         }
     });
     modules.extractor = extractor.clone();
+    let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
     if tg_api.is_some() || wa_api.is_some() {
         let auth_service = modules.auth_web.service.clone();
         let bot = telegram::Bot::new(
@@ -169,6 +170,7 @@ async fn run(cfg: Config) -> anyhow::Result<()> {
         );
         let cleanup_bot = bot.clone();
         let cleanup_pool = pool.clone();
+        let mut cleanup_shutdown = shutdown_rx.clone();
         tokio::spawn(async move {
             loop {
                 if let Err(e) = cleanup_bot.cleanup().await {
@@ -177,7 +179,14 @@ async fn run(cfg: Config) -> anyhow::Result<()> {
                 if let Err(e) = whatsapp::webhook::cleanup(&cleanup_pool).await {
                     tracing::warn!(error = %e, "whatsapp cleanup failed");
                 }
-                tokio::time::sleep(Duration::from_secs(6 * 3600)).await;
+                tokio::select! {
+                    changed = cleanup_shutdown.changed() => {
+                        if changed.is_err() || *cleanup_shutdown.borrow() {
+                            break;
+                        }
+                    }
+                    _ = tokio::time::sleep(Duration::from_secs(6 * 3600)) => {}
+                }
             }
         });
         if let Some(api) = tg_api.clone() {
@@ -192,16 +201,30 @@ async fn run(cfg: Config) -> anyhow::Result<()> {
         }
     }
     // A few workers side by side, so one slow job doesn't block the rest.
+    let mut workers = Vec::with_capacity(3);
     for _ in 0..3 {
-        tokio::spawn(worker.clone().run());
+        workers.push(tokio::spawn(worker.clone().run_until(shutdown_rx.clone())));
     }
 
     let app = app::router(&modules);
     let listener = tokio::net::TcpListener::bind(("0.0.0.0", cfg.port)).await?;
     tracing::info!(port = cfg.port, url = %cfg.public_url, "AQRGO CRM listening");
     axum::serve(listener, app)
-        .with_graceful_shutdown(shutdown_signal())
+        .with_graceful_shutdown(async move {
+            shutdown_signal().await;
+            let _ = shutdown_tx.send(true);
+        })
         .await?;
+    if tokio::time::timeout(Duration::from_secs(25), async {
+        for handle in workers {
+            let _ = handle.await;
+        }
+    })
+    .await
+    .is_err()
+    {
+        tracing::warn!("timed out waiting for background workers to drain");
+    }
     Ok(())
 }
 

@@ -171,7 +171,7 @@ impl ListingsService {
         let i = input.normalized().map_err(ListingsError::Invalid)?;
         let sql = format!(
             "UPDATE listings.listings SET offer_type=$2, plan_no=$3, plot_no=$4, area=$5, frontages=$6,
-                location=$7, price=$8, buyer=$9, seller=$10, broker=$11, listed_on=$12, status=$13,
+                location=$7, price=$8, buyer=$9, seller=$10, broker=$11, listed_on=COALESCE($12, listed_on), status=$13,
                 rooms=$15, bathrooms=$16, floors=$17, units=$18, income=$19, details=$20, updated_at=now()
              WHERE id = $1 AND owner_id = $14
              RETURNING {COLUMNS}"
@@ -188,7 +188,7 @@ impl ListingsService {
             .bind(&i.buyer)
             .bind(&i.seller)
             .bind(&i.broker)
-            .bind(i.listed_on.unwrap_or_else(common::dates::today_riyadh))
+            .bind(i.listed_on)
             .bind(i.status.as_str())
             .bind(owner)
             .bind(&i.rooms)

@@ -57,6 +57,18 @@ impl SitesWeb {
     pub fn site_url(&self, slug: &str) -> String {
         format!("{}{}.{}", self.scheme, slug, self.host)
     }
+
+    /// Whether `host` is the CRM's own address (or a local test/healthcheck host)
+    /// rather than an unknown/foreign host arriving via the catch-all proxy.
+    fn is_crm_host(&self, host: &str) -> bool {
+        let host = host.trim().to_ascii_lowercase();
+        let host = host.split(':').next().unwrap_or("");
+        host.is_empty()
+            || host == self.base_domain
+            || host == format!("www.{}", self.base_domain)
+            || host == "localhost"
+            || host == "127.0.0.1"
+    }
 }
 
 /// The owner's settings page. Needs `common::CurrentUser` in extensions.
@@ -91,7 +103,10 @@ pub async fn subdomain(State(s): State<SitesWeb>, req: Request, next: Next) -> R
         .and_then(|h| h.to_str().ok())
         .unwrap_or("");
     let Some(slug) = slug_in_host(host, &s.base_domain) else {
-        return next.run(req).await;
+        if s.is_crm_host(host) || req.uri().path() == "/healthz" {
+            return next.run(req).await;
+        }
+        return not_found();
     };
     match req.uri().path() {
         "/" => render_site(&s, &slug).await,
@@ -358,7 +373,7 @@ async fn upload_logo(
 /// The owner's logo for the settings preview, even before publishing.
 async fn own_logo(State(s): State<SitesWeb>, Extension(user): Extension<CurrentUser>) -> Response {
     match s.service.own_logo(user.id).await {
-        Ok(Some(logo)) => logo_response(logo),
+        Ok(Some(logo)) => private_logo_response(logo),
         Ok(None) => not_found(),
         Err(e) => server_error(e),
     }
@@ -391,10 +406,22 @@ async fn invalid(
 // ---------- helpers ----------
 
 fn logo_response(Logo(bytes, content_type): Logo) -> Response {
+    logo_response_with_cache(bytes, content_type, "public, max-age=300")
+}
+
+fn private_logo_response(Logo(bytes, content_type): Logo) -> Response {
+    logo_response_with_cache(bytes, content_type, "private, no-store")
+}
+
+fn logo_response_with_cache(
+    bytes: Vec<u8>,
+    content_type: String,
+    cache_control: &'static str,
+) -> Response {
     (
         [
             (header::CONTENT_TYPE, content_type),
-            (header::CACHE_CONTROL, "public, max-age=300".to_string()),
+            (header::CACHE_CONTROL, cache_control.to_string()),
             (header::X_CONTENT_TYPE_OPTIONS, "nosniff".to_string()),
         ],
         bytes,
