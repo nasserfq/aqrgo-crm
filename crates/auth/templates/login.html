@@ -5,13 +5,13 @@
 <aside class="hero" aria-hidden="true">
   <div class="pixels">{% for _ in 0..60 %}<i></i>{% endfor %}</div>
   <h2>الصق العرض.<br><em>والجدول يرتب نفسه.</em></h2>
-  <p>أرسل رسالة الوسيط كما هي إلى بوت تيليجرام، والذكاء الاصطناعي يوزعها على أعمدة جدولك.</p>
+  <p>أرسل رسالة الوسيط كما هي إلى بوت واتساب أو تيليجرام، والذكاء الاصطناعي يوزعها على أعمدة جدولك.</p>
 </aside>
 {% endblock %}
 {% block content %}
 <section class="auth-card">
-  <div class="auth-brand">{% include "logo_mark.html" %}AQRGO <span>CRM</span></div>
-  <p class="muted lede">جدول العروض العقارية، يُعبأ من الموقع أو من تيليجرام</p>
+  <div class="auth-brand">{% include "logo_mark.html" %}<span class="l-brand-text" dir="ltr"><strong>AQRGO</strong> <span>CRM</span></span></div>
+  <p class="muted lede">جدول العروض العقارية، يُعبأ من الموقع أو من واتساب وتيليجرام</p>
   {% if let Some(err) = error %}<p class="error">{{ err }}</p>{% endif %}
 
   {% if step == Step::Email %}
