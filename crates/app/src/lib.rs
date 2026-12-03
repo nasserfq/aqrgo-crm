@@ -281,7 +281,7 @@ pub fn router(m: &Modules) -> Router {
     ))
     .layer(tower_http::trace::TraceLayer::new_for_http())
     // Sentry: one hub per request (so breadcrumbs don't mix between users)
-    // and the request's method, route and safe headers on each error.
+    // and the request's method and route on each error (headers and query strings are scrubbed).
     .layer(sentry::integrations::tower::SentryHttpLayer::new())
     .layer(sentry::integrations::tower::NewSentryLayer::<
         axum::extract::Request,

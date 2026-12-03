@@ -74,7 +74,7 @@ pub enum BotError {
 const SKIP: &str = "⏭ تخطي";
 const CANCEL: &str = "❌ إلغاء";
 const TODAY: &str = "اليوم";
-const MENU_NEW: &str = "➕ عرض جديد خطوة بخطوة";
+const MENU_NEW: &str = "➕ عرض خطوة بخطوة";
 const MENU_LAST: &str = "📋 آخر العروض";
 const DATE_FIELD: &str = "listed_on";
 
@@ -100,13 +100,43 @@ fn label(key: &str) -> &'static str {
         .unwrap_or("")
 }
 
-/// The code in a link message: Telegram's `/start <code>` deep link, or the
-/// `ربط حسابي في AQRGO: <code>` text that the WhatsApp link pre-fills (the
-/// code is its last word, so the older `ربط <code>` still works).
+/// The code in a link message: Telegram's `/start <code>` deep link, the
+/// `ربط حسابي في AQRGO: <code>` text that the WhatsApp link pre-fills, or the
+/// shorter `ربط <code>`. Requires a single-line ASCII code so ordinary Arabic
+/// messages starting with «ربط » are never hijacked.
 fn link_token(text: &str) -> Option<&str> {
-    text.strip_prefix("/start ")
-        .or_else(|| text.strip_prefix("ربط "))
-        .and_then(|rest| rest.split_whitespace().last())
+    if text.contains(['\n', '\r']) {
+        return None;
+    }
+    let candidate = if let Some(rest) = text.strip_prefix("/start ") {
+        rest.trim()
+    } else if let Some(rest) = text.strip_prefix("ربط حسابي في AQRGO:") {
+        rest.trim()
+    } else if let Some(rest) = text.strip_prefix("ربط ") {
+        rest.trim()
+    } else {
+        return None;
+    };
+    let ok = (6..=16).contains(&candidate.len())
+        && candidate
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-');
+    ok.then_some(candidate)
+}
+
+#[cfg(test)]
+mod link_token_tests {
+    use super::link_token;
+
+    #[test]
+    fn matches_only_single_line_ascii_link_codes() {
+        assert_eq!(link_token("/start ABCD-EF23"), Some("ABCD-EF23"));
+        assert_eq!(link_token("ربط حسابي في AQRGO: ABCD-EF23"), Some("ABCD-EF23"));
+        assert_eq!(link_token("ربط ABCD-EF23"), Some("ABCD-EF23"));
+        assert_eq!(link_token("ربط مباشر مع المالك"), None);
+        assert_eq!(link_token("ربط مباشر مع المالك\nفيلا للبيع"), None);
+        assert_eq!(link_token("ربط كهرباء وماء جاهز"), None);
+    }
 }
 
 fn link_label(channel: Channel) -> &'static str {
@@ -529,16 +559,25 @@ impl Bot {
 
         match action {
             "s" => {
-                let Some(draft) = self.store.take_draft(user.id, id).await? else {
+                // Take the draft and insert the listing in one transaction so a DB or
+                // validation failure rolls back cleanly and keeps the original draft id.
+                let mut tx = self.store.pool().begin().await?;
+                let Some(draft) = Store::take_draft_tx(&mut tx, user.id, id).await? else {
                     return Ok(());
                 };
-                self.store.clear_state(out.channel(), chat).await?;
-                match self
-                    .listings
-                    .create(user.id, draft.clone(), source(out.channel()))
-                    .await
+                match ListingsService::create_tx(
+                    &mut tx,
+                    user.id,
+                    draft.clone(),
+                    source(out.channel()),
+                )
+                .await
                 {
                     Ok(l) => {
+                        tx.commit().await?;
+                        self.listings
+                            .notify_created(user.id, &l, source(out.channel()))
+                            .await;
                         edit(
                             format!(
                                 "✅ تم الحفظ — رقم {}\nفي حساب: {}\n\n{}",
@@ -551,7 +590,7 @@ impl Bot {
                         .await
                     }
                     Err(listings::ListingsError::Invalid(msg)) => {
-                        let id = self.store.create_draft(user.id, &draft).await?;
+                        drop(tx);
                         edit(
                             format!("⚠️ {msg}\n\n{}", preview_text(&draft)),
                             preview_buttons(id),
@@ -559,20 +598,18 @@ impl Bot {
                         .await
                     }
                     Err(e) => {
-                        // Put the draft back so the lead isn't lost, and let them retry.
-                        let id = self.store.create_draft(user.id, &draft).await?;
-                        edit(
+                        drop(tx);
+                        let _ = edit(
                             format!("⚠️ تعذر الحفظ، حاول مرة أخرى.\n\n{}", preview_text(&draft)),
                             preview_buttons(id),
                         )
-                        .await?;
+                        .await;
                         Err(e.into())
                     }
                 }
             }
             "x" => {
                 if self.store.take_draft(user.id, id).await?.is_some() {
-                    self.store.clear_state(out.channel(), chat).await?;
                     edit("❌ أُلغي هذا العرض ولم يُحفظ.".into(), Buttons::None).await?;
                 }
                 Ok(())

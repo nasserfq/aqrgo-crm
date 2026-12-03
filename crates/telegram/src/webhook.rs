@@ -118,6 +118,9 @@ pub fn to_incoming(update: Update) -> Option<Incoming> {
         }
         UpdateKind::CallbackQuery(q) => {
             let msg = q.message.as_ref()?;
+            if !msg.chat().is_private() {
+                return None;
+            }
             Some(Incoming::Callback {
                 chat_id: msg.chat().id.0,
                 from_id: q.from.id.0 as i64,

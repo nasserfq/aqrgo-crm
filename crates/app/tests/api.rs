@@ -874,9 +874,10 @@ async fn the_app_pastes_a_lead_and_gets_draft_rows() {
 async fn auth_code_endpoint_is_rate_limited_per_client_ip() {
     let (app, _) = app().await;
     let post_code = |ip: &str, i: usize| {
+        // Leftmost X-Forwarded-For is spoofed differently on every call; rightmost is the proxy peer.
         Request::post("/api/v1/auth/code")
             .header(header::CONTENT_TYPE, "application/json")
-            .header("cf-connecting-ip", ip)
+            .header("x-forwarded-for", format!("198.51.100.{}, {ip}", i + 1))
             .body(Body::from(
                 json!({ "email": format!("user{i}@example.com") }).to_string(),
             ))

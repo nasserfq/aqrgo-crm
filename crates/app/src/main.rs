@@ -209,7 +209,10 @@ async fn run(cfg: Config) -> anyhow::Result<()> {
     let app = app::router(&modules);
     let listener = tokio::net::TcpListener::bind(("0.0.0.0", cfg.port)).await?;
     tracing::info!(port = cfg.port, url = %cfg.public_url, "AQRGO CRM listening");
-    axum::serve(listener, app)
+    axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+    )
         .with_graceful_shutdown(async move {
             shutdown_signal().await;
             let _ = shutdown_tx.send(true);

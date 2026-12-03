@@ -107,23 +107,16 @@ impl AuthWeb {
     }
 }
 
-/// Best-effort client IP from reverse-proxy headers (Cloudflare / kamal-proxy).
-/// Returns `None` for direct unproxied loopback requests (local dev / E2E).
-pub(crate) fn client_ip(headers: &HeaderMap) -> Option<String> {
-    if let Some(ip) = headers
-        .get("cf-connecting-ip")
-        .and_then(|v| v.to_str().ok())
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-    {
-        return Some(ip.to_string());
-    }
+/// Client IP from the trusted reverse proxy (`kamal-proxy` appends the peer IP to
+/// the right of `X-Forwarded-For`), falling back to the TCP peer address when
+/// non-loopback. Returns `None` for unproxied loopback requests (local dev / E2E).
+pub(crate) fn client_ip(headers: &HeaderMap, peer: Option<std::net::SocketAddr>) -> Option<String> {
     if let Some(ip) = headers
         .get("x-forwarded-for")
         .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.split(',').next())
+        .and_then(|v| v.rsplit(',').next())
         .map(str::trim)
-        .filter(|s| !s.is_empty())
+        .and_then(|s| s.parse::<std::net::IpAddr>().ok())
     {
         return Some(ip.to_string());
     }
@@ -131,11 +124,13 @@ pub(crate) fn client_ip(headers: &HeaderMap) -> Option<String> {
         .get("x-real-ip")
         .and_then(|v| v.to_str().ok())
         .map(str::trim)
-        .filter(|s| !s.is_empty())
+        .and_then(|s| s.parse::<std::net::IpAddr>().ok())
     {
         return Some(ip.to_string());
     }
-    None
+    peer.map(|a| a.ip())
+        .filter(|ip| !ip.is_loopback())
+        .map(|ip| ip.to_string())
 }
 
 /// Public routes (no session needed).
@@ -365,10 +360,12 @@ struct EmailForm {
 async fn request_code(
     State(s): State<AuthWeb>,
     headers: HeaderMap,
+    peer: Option<Extension<axum::extract::ConnectInfo<std::net::SocketAddr>>>,
     Form(f): Form<EmailForm>,
 ) -> Response {
     let google = s.config.google.is_some();
-    if client_ip(&headers).is_some_and(|ip| !s.auth_limiter.check(&ip)) {
+    let peer = peer.map(|Extension(axum::extract::ConnectInfo(addr))| addr);
+    if client_ip(&headers, peer).is_some_and(|ip| !s.auth_limiter.check(&ip)) {
         return render_status(
             StatusCode::TOO_MANY_REQUESTS,
             &LoginPage {
@@ -395,7 +392,7 @@ async fn request_code(
             render(&LoginPage {
                 step: Step::Email,
                 email: f.email,
-                error: Some(e.to_string()),
+                error: Some(e.public_message()),
                 google,
                 apple: s.apple_web.is_some(),
             })
@@ -413,9 +410,11 @@ async fn verify_code(
     State(s): State<AuthWeb>,
     jar: CookieJar,
     headers: HeaderMap,
+    peer: Option<Extension<axum::extract::ConnectInfo<std::net::SocketAddr>>>,
     Form(f): Form<VerifyForm>,
 ) -> Response {
-    if client_ip(&headers).is_some_and(|ip| !s.auth_limiter.check(&ip)) {
+    let peer = peer.map(|Extension(axum::extract::ConnectInfo(addr))| addr);
+    if client_ip(&headers, peer).is_some_and(|ip| !s.auth_limiter.check(&ip)) {
         return render_status(
             StatusCode::TOO_MANY_REQUESTS,
             &LoginPage {
@@ -441,7 +440,7 @@ async fn verify_code(
             render(&LoginPage {
                 step,
                 email: f.email,
-                error: Some(e.to_string()),
+                error: Some(e.public_message()),
                 google: s.config.google.is_some(),
                 apple: s.apple_web.is_some(),
             })

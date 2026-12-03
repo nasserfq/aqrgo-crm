@@ -90,3 +90,25 @@ async fn unknown_job_kinds_fail_instead_of_vanishing() {
     assert!(worker.run_one().await.unwrap());
     assert_eq!(q.state(id).await.unwrap(), Some(JobState::Failed));
 }
+
+#[tokio::test]
+async fn a_panicking_job_fails_without_killing_the_worker() {
+    let q = queue().await;
+    let worker = q
+        .worker()
+        .register("boom", |_| async { panic!("unexpected crash") })
+        .register("ok", |_| async { Ok(()) });
+    let bad = q
+        .enqueue_with_attempts("boom", &serde_json::json!({}), 1)
+        .await
+        .unwrap();
+    let good = q
+        .enqueue_with_attempts("ok", &serde_json::json!({}), 1)
+        .await
+        .unwrap();
+
+    assert!(worker.run_one().await.unwrap());
+    assert_eq!(q.state(bad).await.unwrap(), Some(JobState::Failed));
+    assert!(worker.run_one().await.unwrap());
+    assert_eq!(q.state(good).await.unwrap(), Some(JobState::Done));
+}

@@ -222,9 +222,10 @@ pub struct JevClient {
 impl JevClient {
     pub fn new(api_key: String, model: String) -> Self {
         let http = reqwest::Client::builder()
+            .connect_timeout(Duration::from_secs(5))
             .timeout(Duration::from_secs(10))
             .build()
-            .expect("http client");
+            .unwrap_or_else(|_| reqwest::Client::new());
         Self {
             http,
             api_key,
@@ -244,14 +245,13 @@ impl JevClient {
             .await
             .map_err(|e| format!("Jev request failed: {e}"))?;
         let status = res.status();
-        let body: Value = res
-            .json()
-            .await
-            .map_err(|e| format!("Jev response unreadable ({status}): {e}"))?;
         if !status.is_success() {
-            return Err(format!("Jev returned {status}: {}", body["detail"]));
+            let text = res.text().await.unwrap_or_default();
+            return Err(format!("Jev returned {status}: {text}"));
         }
-        Ok(body)
+        res.json()
+            .await
+            .map_err(|e| format!("Jev response unreadable ({status}): {e}"))
     }
 }
 
@@ -315,7 +315,7 @@ impl LeadExtractor for JudgedExtractor {
         // Jev compares the type Bedrock wrote with the message; code decides.
         // Like the status and the size, only for a message with one property.
         if let [row] = rows.as_mut_slice() {
-            let matches = if row.offer_type.trim().is_empty() {
+            let matches = if judgments.is_none() || row.offer_type.trim().is_empty() {
                 None
             } else {
                 match self.judge.check_offer_type(text, &row.offer_type).await {
@@ -345,24 +345,29 @@ impl LeadExtractor for JudgedExtractor {
         if suspects.is_empty() {
             return Ok(rows);
         }
-        let fixes: Vec<&Suspect> = match self.judge.confirm_slips(text, &suspects).await {
-            Ok(p) if p.len() == suspects.len() => {
-                for (s, p) in suspects.iter().zip(&p) {
-                    tracing::info!(field = s.field, written = %s.written, original = %s.original, slip = p, "Jev spelling check");
+        let fixes: Vec<&Suspect> = if judgments.is_none() {
+            faithful::log(&suspects);
+            suspects.iter().collect()
+        } else {
+            match self.judge.confirm_slips(text, &suspects).await {
+                Ok(p) if p.len() == suspects.len() => {
+                    for (s, p) in suspects.iter().zip(&p) {
+                        tracing::info!(field = s.field, written = %s.written, original = %s.original, slip = p, "Jev spelling check");
+                    }
+                    suspects
+                        .iter()
+                        .zip(p)
+                        .filter(|(_, p)| *p >= SLIP_AT_OR_ABOVE)
+                        .map(|(s, _)| s)
+                        .collect()
                 }
-                suspects
-                    .iter()
-                    .zip(p)
-                    .filter(|(_, p)| *p >= SLIP_AT_OR_ABOVE)
-                    .map(|(s, _)| s)
-                    .collect()
-            }
-            other => {
-                if let Err(e) = other {
-                    tracing::warn!(error = %e, "Jev spelling check unavailable, repairing every suspect");
+                other => {
+                    if let Err(e) = other {
+                        tracing::warn!(error = %e, "Jev spelling check unavailable, repairing every suspect");
+                    }
+                    faithful::log(&suspects);
+                    suspects.iter().collect()
                 }
-                faithful::log(&suspects);
-                suspects.iter().collect()
             }
         };
         faithful::repair(&mut rows, &fixes);

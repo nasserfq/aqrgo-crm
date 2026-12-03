@@ -32,6 +32,10 @@ impl Store {
         Self { pool }
     }
 
+    pub(crate) fn pool(&self) -> &PgPool {
+        &self.pool
+    }
+
     pub async fn create_draft(&self, owner: i64, input: &ListingInput) -> Result<i64, sqlx::Error> {
         sqlx::query_scalar(
             "INSERT INTO telegram.drafts (owner_id, data) VALUES ($1, $2) RETURNING id",
@@ -73,12 +77,22 @@ impl Store {
         owner: i64,
         id: i64,
     ) -> Result<Option<ListingInput>, sqlx::Error> {
+        let mut conn = self.pool.acquire().await?;
+        Self::take_draft_tx(&mut conn, owner, id).await
+    }
+
+    /// Removes the draft inside an existing transaction so save and draft deletion are atomic.
+    pub async fn take_draft_tx(
+        conn: &mut sqlx::PgConnection,
+        owner: i64,
+        id: i64,
+    ) -> Result<Option<ListingInput>, sqlx::Error> {
         let row: Option<(sqlx::types::Json<ListingInput>,)> = sqlx::query_as(
             "DELETE FROM telegram.drafts WHERE id = $1 AND owner_id = $2 RETURNING data",
         )
         .bind(id)
         .bind(owner)
-        .fetch_optional(&self.pool)
+        .fetch_optional(conn)
         .await?;
         Ok(row.map(|r| r.0 .0))
     }

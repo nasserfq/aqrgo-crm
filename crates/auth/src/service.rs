@@ -55,6 +55,16 @@ pub enum AuthError {
     Db(#[from] sqlx::Error),
 }
 
+impl AuthError {
+    /// User-safe Arabic error message that never leaks internal SQL/DB details.
+    pub fn public_message(&self) -> String {
+        match self {
+            AuthError::Db(_) => "حدث خطأ، حاول مرة أخرى".to_string(),
+            other => other.to_string(),
+        }
+    }
+}
+
 /// What happened when a chat account redeemed a link token.
 #[derive(Debug)]
 pub enum LinkOutcome {
@@ -152,6 +162,10 @@ impl AuthConfig {
                 .allowed_emails
                 .iter()
                 .any(|e| e.eq_ignore_ascii_case(email))
+            || self
+                .review_login
+                .as_ref()
+                .is_some_and(|r| r.email.eq_ignore_ascii_case(email))
     }
 }
 
@@ -243,8 +257,6 @@ impl AuthService {
         }
     }
 
-    /// Emails a fresh 6-digit code. For emails outside the allow-list this
-    /// quietly does nothing, so the page doesn't reveal who has access.
     fn review_login(&self, email: &str) -> Option<&ReviewLogin> {
         self.config
             .review_login
@@ -252,6 +264,8 @@ impl AuthService {
             .filter(|r| r.email == email)
     }
 
+    /// Emails a fresh 6-digit code. For emails outside the allow-list this
+    /// quietly does nothing, so the page doesn't reveal who has access.
     pub async fn request_code(&self, raw_email: &str) -> Result<(), AuthError> {
         let email = normalize_email(raw_email)?;
         if self.review_login(&email).is_some() {
@@ -378,6 +392,27 @@ impl AuthService {
         name: &str,
     ) -> Result<i64, AuthError> {
         let email = normalize_email(raw_email)?;
+        // Linked aliases (such as Apple's Hide My Email relay addresses) belong to
+        // their primary account, so check the primary email against ALLOWED_EMAILS.
+        let linked: Option<(i64, String)> = sqlx::query_as(
+            "SELECT u.id, u.email
+               FROM auth.sign_in_emails e
+               JOIN auth.users u ON u.id = e.user_id
+              WHERE e.email = $1",
+        )
+        .bind(&email)
+        .fetch_optional(&self.pool)
+        .await?;
+        if let Some((id, primary_email)) = linked {
+            if !self.config.allows(&primary_email) {
+                return Err(AuthError::NotAllowed);
+            }
+            sqlx::query("UPDATE auth.users SET last_login_at = now() WHERE id = $1")
+                .bind(id)
+                .execute(&self.pool)
+                .await?;
+            return Ok(id);
+        }
         if !self.config.allows(&email) {
             return Err(AuthError::NotAllowed);
         }
@@ -466,28 +501,37 @@ impl AuthService {
     }
 
     pub async fn user_for_session(&self, token: &str) -> Result<Option<CurrentUser>, AuthError> {
-        let row: Option<UserRow> = sqlx::query_as(
-            "SELECT u.id, u.email, u.name FROM auth.sessions s JOIN auth.users u ON u.id = s.user_id
-             WHERE s.token_hash = $1 AND s.expires_at > now()",
+        let token_hash = sha256_hex(token);
+        let row: Option<(i64, String, String, bool)> = sqlx::query_as(
+            "SELECT u.id, u.email, u.name,
+                    (s.expires_at < now() + make_interval(days => $2 - 1)) AS needs_refresh
+               FROM auth.sessions s
+               JOIN auth.users u ON u.id = s.user_id
+              WHERE s.token_hash = $1 AND s.expires_at > now()",
         )
-        .bind(sha256_hex(token))
+        .bind(&token_hash)
+        .bind(SESSION_DAYS)
         .fetch_optional(&self.pool)
         .await?;
         // An email removed from ALLOWED_EMAILS loses its existing sessions too.
-        let Some(user) = row.filter(|u| self.config.allows(&u.email)) else {
+        let Some((id, email, name, needs_refresh)) =
+            row.filter(|(_, email, _, _)| self.config.allows(email))
+        else {
             return Ok(None);
         };
         // Sliding expiry: a session in use stays signed in until sign-out. It is
         // pushed forward at most once a day, so most requests don't write.
-        sqlx::query(
-            "UPDATE auth.sessions SET expires_at = now() + make_interval(days => $2)
-             WHERE token_hash = $1 AND expires_at < now() + make_interval(days => $2 - 1)",
-        )
-        .bind(sha256_hex(token))
-        .bind(SESSION_DAYS)
-        .execute(&self.pool)
-        .await?;
-        Ok(Some(user.into()))
+        if needs_refresh {
+            sqlx::query(
+                "UPDATE auth.sessions SET expires_at = now() + make_interval(days => $2)
+                 WHERE token_hash = $1 AND expires_at < now() + make_interval(days => $2 - 1)",
+            )
+            .bind(&token_hash)
+            .bind(SESSION_DAYS)
+            .execute(&self.pool)
+            .await?;
+        }
+        Ok(Some(UserRow { id, email, name }.into()))
     }
 
     /// Deletes the account, its sessions and chat links. Other modules delete

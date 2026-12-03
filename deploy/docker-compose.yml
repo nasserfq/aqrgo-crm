@@ -7,6 +7,7 @@ services:
   app:
     image: ${APP_IMAGE:?set APP_IMAGE in .env}
     restart: unless-stopped
+    stop_grace_period: 30s
     env_file: .env
     environment:
       DATABASE_URL: postgres://crm:${POSTGRES_PASSWORD}@db:5432/crm
@@ -55,8 +56,15 @@ services:
         find /backups -name 'crm-*.sql.gz' -exec chmod 600 {} +
         while true; do
           f=/backups/crm-$$(date +%Y%m%d-%H%M).sql.gz
-          pg_dump -h db -U crm crm | gzip > "$$f" && echo "backup written: $$f"
-          find /backups -name 'crm-*.sql.gz' -mtime +14 -delete
+          tmp="$$f.tmp"
+          if pg_dump -h db -U crm -Z 6 -f "$$tmp" crm && [ -s "$$tmp" ]; then
+            mv "$$tmp" "$$f"
+            echo "backup written: $$f"
+            find /backups -name 'crm-*.sql.gz' -mtime +14 -delete
+          else
+            rm -f "$$tmp"
+            echo "ERROR: pg_dump backup failed" >&2
+          fi
           sleep 86400
         done
 

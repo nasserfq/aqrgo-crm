@@ -125,6 +125,21 @@ impl ListingsService {
         input: ListingInput,
         source: Source,
     ) -> Result<Listing, ListingsError> {
+        let mut tx = self.pool.begin().await?;
+        let listing = Self::create_tx(&mut tx, owner, input, source).await?;
+        tx.commit().await?;
+        self.notify_created(owner, &listing, source).await;
+        Ok(listing)
+    }
+
+    /// Inserts a listing inside an existing transaction. Caller should call
+    /// [`Self::notify_created`] after committing.
+    pub async fn create_tx(
+        conn: &mut sqlx::PgConnection,
+        owner: i64,
+        input: ListingInput,
+        source: Source,
+    ) -> Result<Listing, ListingsError> {
         let i = input.normalized().map_err(ListingsError::Invalid)?;
         let sql = format!(
             "INSERT INTO listings.listings (offer_type, plan_no, plot_no, area, frontages, location, price, buyer,
@@ -135,12 +150,11 @@ impl ListingsService {
         );
         // Serialise inserts per owner so two saves at once (web + Telegram)
         // never pick the same running number.
-        let mut tx = self.pool.begin().await?;
         sqlx::query("SELECT pg_advisory_xact_lock(hashtext('listings.ref_no'), $1::int)")
             .bind((owner % i32::MAX as i64) as i32)
-            .execute(&mut *tx)
+            .execute(&mut *conn)
             .await?;
-        let listing = sqlx::query_as::<_, Listing>(&sql)
+        Ok(sqlx::query_as::<_, Listing>(&sql)
             .bind(&i.offer_type)
             .bind(&i.plan_no)
             .bind(&i.plot_no)
@@ -161,15 +175,17 @@ impl ListingsService {
             .bind(&i.units)
             .bind(&i.income)
             .bind(&i.details)
-            .fetch_one(&mut *tx)
-            .await?;
-        tx.commit().await?;
+            .fetch_one(&mut *conn)
+            .await?)
+    }
+
+    /// Tells listeners (such as push notifications) after a listing commit succeeds.
+    pub async fn notify_created(&self, owner: i64, listing: &Listing, source: Source) {
         for l in &self.listeners {
-            if let Err(e) = l.created(owner, &listing, source).await {
+            if let Err(e) = l.created(owner, listing, source).await {
                 tracing::warn!(error = %e, listing = listing.id, "listing listener failed");
             }
         }
-        Ok(listing)
     }
 
     pub async fn update(

@@ -658,3 +658,45 @@ async fn a_linked_sign_in_email_opens_the_account_it_was_linked_to() {
     assert_eq!(user.id, me.id);
     assert_eq!(user.email, "nasser@example.com");
 }
+
+#[tokio::test]
+async fn review_login_and_linked_relay_work_with_allowed_emails() {
+    let (auth, _) = setup(AuthConfig {
+        allowed_emails: vec!["nasser@example.com".into()],
+        review_login: auth::ReviewLogin::new("review@aqrgo.com", "1234567890"),
+    })
+    .await;
+    let rev_sess = auth
+        .verify_code("review@aqrgo.com", "1234567890")
+        .await
+        .unwrap();
+    assert_eq!(
+        auth.user_for_session(&rev_sess)
+            .await
+            .unwrap()
+            .expect("review session valid")
+            .email,
+        "review@aqrgo.com"
+    );
+
+    let main_sess = auth
+        .sign_in_verified_email("nasser@example.com", "ناصر")
+        .await
+        .unwrap();
+    let me = auth.user_for_session(&main_sess).await.unwrap().unwrap();
+    auth.add_sign_in_email(me.id, "relay@privaterelay.appleid.com")
+        .await
+        .unwrap();
+    let relay_sess = auth
+        .sign_in_verified_email("relay@privaterelay.appleid.com", "")
+        .await
+        .unwrap();
+    assert_eq!(
+        auth.user_for_session(&relay_sess)
+            .await
+            .unwrap()
+            .unwrap()
+            .id,
+        me.id
+    );
+}

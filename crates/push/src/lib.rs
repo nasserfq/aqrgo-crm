@@ -71,10 +71,19 @@ pub struct PushService {
     jobs: jobs::Jobs,
 }
 
+const MAX_DEVICES_PER_OWNER: i64 = 30;
+
 fn valid_token(t: &str) -> bool {
-    (t.starts_with("ExponentPushToken[") || t.starts_with("ExpoPushToken["))
-        && t.ends_with(']')
-        && t.len() <= 200
+    let inner = t
+        .strip_prefix("ExponentPushToken[")
+        .or_else(|| t.strip_prefix("ExpoPushToken["))
+        .and_then(|s| s.strip_suffix(']'));
+    inner.is_some_and(|s| {
+        !s.is_empty()
+            && s.len() <= 180
+            && s.bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b':'))
+    })
 }
 
 impl PushService {
@@ -114,6 +123,7 @@ impl PushService {
         if !matches!(platform, "ios" | "android") {
             return Err(PushError::InvalidPlatform);
         }
+        let mut tx = self.pool.begin().await?;
         sqlx::query(
             "INSERT INTO push.devices (token, owner_id, platform) VALUES ($1, $2, $3)
              ON CONFLICT (token) DO UPDATE SET owner_id = $2, platform = $3, updated_at = now()",
@@ -121,8 +131,24 @@ impl PushService {
         .bind(token)
         .bind(owner)
         .bind(platform)
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await?;
+        // Keep a bounded set of most-recently-active devices per owner.
+        sqlx::query(
+            "DELETE FROM push.devices
+              WHERE owner_id = $1
+                AND token NOT IN (
+                    SELECT token FROM push.devices
+                     WHERE owner_id = $1
+                     ORDER BY updated_at DESC, token DESC
+                     LIMIT $2
+                )",
+        )
+        .bind(owner)
+        .bind(MAX_DEVICES_PER_OWNER)
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
         Ok(())
     }
 
@@ -138,9 +164,10 @@ impl PushService {
 
     pub async fn devices(&self, owner: i64) -> Result<Vec<String>, PushError> {
         Ok(sqlx::query_scalar(
-            "SELECT token FROM push.devices WHERE owner_id = $1 ORDER BY created_at, token",
+            "SELECT token FROM push.devices WHERE owner_id = $1 ORDER BY created_at, token LIMIT $2",
         )
         .bind(owner)
+        .bind(MAX_DEVICES_PER_OWNER)
         .fetch_all(&self.pool)
         .await?)
     }
@@ -228,18 +255,20 @@ pub fn register(
                     data: job.data.clone(),
                 })
                 .collect();
-            let outcomes = sender.send(&messages).await?;
-            for (m, o) in messages.iter().zip(outcomes) {
-                match o {
-                    SendOutcome::Ok => {}
-                    SendOutcome::DeviceGone => {
-                        if let Err(e) = service.forget(&m.to).await {
-                            tracing::warn!(error = %e, "could not drop expired push token");
+            for chunk in messages.chunks(100) {
+                let outcomes = sender.send(chunk).await?;
+                for (m, o) in chunk.iter().zip(outcomes) {
+                    match o {
+                        SendOutcome::Ok => {}
+                        SendOutcome::DeviceGone => {
+                            if let Err(e) = service.forget(&m.to).await {
+                                tracing::warn!(error = %e, "could not drop expired push token");
+                            }
                         }
-                    }
-                    // Don't retry the whole batch for one phone: the others already got it.
-                    SendOutcome::Failed(e) => {
-                        tracing::warn!(error = %e, "push to one phone failed")
+                        // Don't retry the whole batch for one phone: the others already got it.
+                        SendOutcome::Failed(e) => {
+                            tracing::warn!(error = %e, "push to one phone failed")
+                        }
                     }
                 }
             }
@@ -291,31 +320,56 @@ pub fn parse_expo_response(body: &Value, count: usize) -> Result<Vec<SendOutcome
         .collect())
 }
 
+impl ExpoSender {
+    /// Sends one chunk (<= 100 messages). Inner `Err` is a permanent HTTP 400
+    /// (typically a poisoned token in the batch); outer `Err` is transient.
+    async fn send_chunk(&self, chunk: &[Message]) -> Result<Result<Vec<SendOutcome>, String>, String> {
+        let body: Vec<Value> = chunk
+            .iter()
+            .map(|m| {
+                json!({ "to": m.to, "title": m.title, "body": m.body, "data": m.data,
+                        "sound": "default", "channelId": "leads" })
+            })
+            .collect();
+        let mut req = self.http.post(EXPO_URL).json(&body);
+        if let Some(t) = &self.access_token {
+            req = req.bearer_auth(t);
+        }
+        let res = req.send().await.map_err(|e| format!("Expo push: {e}"))?;
+        let status = res.status();
+        if status == reqwest::StatusCode::BAD_REQUEST {
+            let body = res.text().await.unwrap_or_default();
+            return Ok(Err(format!("Expo push HTTP {status}: {body}")));
+        }
+        if !status.is_success() {
+            let body = res.text().await.unwrap_or_default();
+            return Err(format!("Expo push HTTP {status}: {body}"));
+        }
+        let answer: Value = res.json().await.map_err(|e| format!("Expo push: {e}"))?;
+        Ok(Ok(parse_expo_response(&answer, chunk.len())?))
+    }
+}
+
 #[async_trait::async_trait]
 impl PushSender for ExpoSender {
     async fn send(&self, messages: &[Message]) -> Result<Vec<SendOutcome>, String> {
         let mut outcomes = Vec::with_capacity(messages.len());
         // Expo takes at most 100 messages per request.
         for chunk in messages.chunks(100) {
-            let body: Vec<Value> = chunk
-                .iter()
-                .map(|m| {
-                    json!({ "to": m.to, "title": m.title, "body": m.body, "data": m.data,
-                            "sound": "default", "channelId": "leads" })
-                })
-                .collect();
-            let mut req = self.http.post(EXPO_URL).json(&body);
-            if let Some(t) = &self.access_token {
-                req = req.bearer_auth(t);
+            match self.send_chunk(chunk).await? {
+                Ok(tickets) => outcomes.extend(tickets),
+                Err(bad_req) if chunk.len() == 1 => outcomes.push(SendOutcome::Failed(bad_req)),
+                Err(_) => {
+                    // One malformed or mismatched-project token rejects the whole batch with 400;
+                    // isolate each device so valid phones still receive the notification.
+                    for m in chunk {
+                        match self.send_chunk(std::slice::from_ref(m)).await {
+                            Ok(Ok(tickets)) => outcomes.extend(tickets),
+                            Ok(Err(e)) | Err(e) => outcomes.push(SendOutcome::Failed(e)),
+                        }
+                    }
+                }
             }
-            let res = req.send().await.map_err(|e| format!("Expo push: {e}"))?;
-            let status = res.status();
-            if !status.is_success() {
-                let body = res.text().await.unwrap_or_default();
-                return Err(format!("Expo push HTTP {status}: {body}"));
-            }
-            let answer: Value = res.json().await.map_err(|e| format!("Expo push: {e}"))?;
-            outcomes.extend(parse_expo_response(&answer, chunk.len())?);
         }
         Ok(outcomes)
     }
@@ -350,5 +404,7 @@ mod tests {
         assert!(valid_token("ExpoPushToken[abc]"));
         assert!(!valid_token("abc"));
         assert!(!valid_token("ExponentPushToken[abc"));
+        assert!(!valid_token("ExponentPushToken[]"));
+        assert!(!valid_token("ExponentPushToken[a]b]"));
     }
 }

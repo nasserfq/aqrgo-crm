@@ -195,20 +195,46 @@ jobs:
             # The public address is set here so changing it needs no server edits.
             DOMAIN="$APP_DOMAIN"; PUBLIC_URL="https://$APP_DOMAIN"
             # Secrets kept in GitHub are written into .env so they never live in the repo.
-            for name in DOMAIN PUBLIC_URL AWS_BEARER_TOKEN_BEDROCK AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY TELEGRAM_BOT_TOKEN GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET APPLE_WEB_CLIENT_ID TYPESAFE_API_KEY EXPO_ACCESS_TOKEN APP_REVIEW_EMAIL APP_REVIEW_CODE SENTRY_DSN SENTRY_RELEASE WHATSAPP_TOKEN WHATSAPP_PHONE_NUMBER_ID WHATSAPP_APP_SECRET WHATSAPP_VERIFY_TOKEN; do
+            for name in DOMAIN PUBLIC_URL AWS_BEARER_TOKEN_BEDROCK AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY TELEGRAM_BOT_TOKEN GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET APPLE_WEB_CLIENT_ID TYPESAFE_API_KEY EXPO_ACCESS_TOKEN SENTRY_DSN SENTRY_RELEASE WHATSAPP_TOKEN WHATSAPP_PHONE_NUMBER_ID WHATSAPP_APP_SECRET WHATSAPP_VERIFY_TOKEN; do
               value="${!name}"
               [ -n "$value" ] || continue
+              case "$value" in
+                *$'\n'*|*$'\r'*)
+                  echo "ERROR: $name contains a newline" >&2
+                  exit 1
+                  ;;
+              esac
               grep -v "^$name=" .env > .env.new || true
               printf '%s=%s\n' "$name" "$value" >> .env.new
               chmod 600 .env.new && mv .env.new .env
             done
+            # Temporary review login secrets are synced bidirectionally so removing them
+            # from GitHub Secrets also removes them from .env on the next deploy.
+            for name in APP_REVIEW_EMAIL APP_REVIEW_CODE; do
+              value="${!name}"
+              case "$value" in
+                *$'\n'*|*$'\r'*)
+                  echo "ERROR: $name contains a newline" >&2
+                  exit 1
+                  ;;
+              esac
+              grep -v "^$name=" .env > .env.new || true
+              if [ -n "$value" ]; then
+                printf '%s=%s\n' "$name" "$value" >> .env.new
+              fi
+              chmod 600 .env.new && mv .env.new .env
+            done
+            trap 'docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
             printf '%s\n' "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_ACTOR" --password-stdin
             # Remember the deployed image so a manual `docker compose up` uses it too.
-            if grep -q '^APP_IMAGE=' .env; then sed -i "s|^APP_IMAGE=.*|APP_IMAGE=$IMAGE|" .env; else echo "APP_IMAGE=$IMAGE" >> .env; fi
+            grep -v '^APP_IMAGE=' .env > .env.new || true
+            printf 'APP_IMAGE=%s\n' "$IMAGE" >> .env.new
+            chmod 600 .env.new && mv .env.new .env
             export APP_IMAGE="$IMAGE"
             docker compose pull app
             docker compose up -d --remove-orphans
             docker logout ghcr.io
+            trap - EXIT
             docker image prune -f
             healthy=""
             for i in $(seq 1 30); do

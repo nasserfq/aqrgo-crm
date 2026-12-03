@@ -196,8 +196,11 @@ impl Worker {
         .await?;
         let Some(job) = claimed else { return Ok(false) };
 
-        let result = match self.handlers.get(&job.kind) {
-            Some(h) => h(job.payload).await,
+        let result = match self.handlers.get(&job.kind).cloned() {
+            Some(h) => match tokio::spawn(h(job.payload)).await {
+                Ok(r) => r,
+                Err(e) => Err(format!("job handler panicked: {e}")),
+            },
             None => Err(format!("no handler for job kind '{}'", job.kind)),
         };
 

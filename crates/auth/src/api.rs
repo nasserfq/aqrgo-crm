@@ -38,11 +38,7 @@ fn auth_error(e: AuthError) -> Response {
             StatusCode::INTERNAL_SERVER_ERROR
         }
     };
-    let message = match e {
-        AuthError::Db(_) => "حدث خطأ، حاول مرة أخرى".to_string(),
-        other => other.to_string(),
-    };
-    error(status, message)
+    error(status, e.public_message())
 }
 
 fn bearer(headers: &HeaderMap) -> Option<&str> {
@@ -104,9 +100,11 @@ struct CodeRequest {
 async fn request_code(
     State(state): State<AuthWeb>,
     headers: HeaderMap,
+    peer: Option<Extension<axum::extract::ConnectInfo<std::net::SocketAddr>>>,
     Json(r): Json<CodeRequest>,
 ) -> Response {
-    if client_ip(&headers).is_some_and(|ip| !state.auth_limiter.check(&ip)) {
+    let peer = peer.map(|Extension(axum::extract::ConnectInfo(addr))| addr);
+    if client_ip(&headers, peer).is_some_and(|ip| !state.auth_limiter.check(&ip)) {
         return auth_error(AuthError::TooManyRequests);
     }
     match state.service.request_code(&r.email).await {
@@ -129,9 +127,11 @@ struct VerifyRequest {
 async fn verify_code(
     State(state): State<AuthWeb>,
     headers: HeaderMap,
+    peer: Option<Extension<axum::extract::ConnectInfo<std::net::SocketAddr>>>,
     Json(r): Json<VerifyRequest>,
 ) -> Response {
-    if client_ip(&headers).is_some_and(|ip| !state.auth_limiter.check(&ip)) {
+    let peer = peer.map(|Extension(axum::extract::ConnectInfo(addr))| addr);
+    if client_ip(&headers, peer).is_some_and(|ip| !state.auth_limiter.check(&ip)) {
         return auth_error(AuthError::TooManyRequests);
     }
     // Check Apple's token first: a bad one must not spend the emailed code.
