@@ -108,15 +108,11 @@ fn link_token(text: &str) -> Option<&str> {
     if text.contains(['\n', '\r']) {
         return None;
     }
-    let candidate = if let Some(rest) = text.strip_prefix("/start ") {
-        rest.trim()
-    } else if let Some(rest) = text.strip_prefix("ربط حسابي في AQRGO:") {
-        rest.trim()
-    } else if let Some(rest) = text.strip_prefix("ربط ") {
-        rest.trim()
-    } else {
-        return None;
-    };
+    let candidate = text
+        .strip_prefix("/start ")
+        .or_else(|| text.strip_prefix("ربط حسابي في AQRGO:"))
+        .or_else(|| text.strip_prefix("ربط "))?
+        .trim();
     let ok = (6..=16).contains(&candidate.len())
         && candidate
             .bytes()

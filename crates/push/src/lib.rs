@@ -320,10 +320,15 @@ pub fn parse_expo_response(body: &Value, count: usize) -> Result<Vec<SendOutcome
         .collect())
 }
 
+enum BatchResult {
+    Sent(Vec<SendOutcome>),
+    BadRequest(String),
+}
+
 impl ExpoSender {
-    /// Sends one chunk (<= 100 messages). Inner `Err` is a permanent HTTP 400
-    /// (typically a poisoned token in the batch); outer `Err` is transient.
-    async fn send_chunk(&self, chunk: &[Message]) -> Result<Result<Vec<SendOutcome>, String>, String> {
+    /// Sends one chunk (<= 100 messages). `BadRequest` is a permanent HTTP 400
+    /// (typically a poisoned token in the batch); `Err` is transient.
+    async fn send_chunk(&self, chunk: &[Message]) -> Result<BatchResult, String> {
         let body: Vec<Value> = chunk
             .iter()
             .map(|m| {
@@ -339,14 +344,16 @@ impl ExpoSender {
         let status = res.status();
         if status == reqwest::StatusCode::BAD_REQUEST {
             let body = res.text().await.unwrap_or_default();
-            return Ok(Err(format!("Expo push HTTP {status}: {body}")));
+            return Ok(BatchResult::BadRequest(format!(
+                "Expo push HTTP {status}: {body}"
+            )));
         }
         if !status.is_success() {
             let body = res.text().await.unwrap_or_default();
             return Err(format!("Expo push HTTP {status}: {body}"));
         }
         let answer: Value = res.json().await.map_err(|e| format!("Expo push: {e}"))?;
-        Ok(Ok(parse_expo_response(&answer, chunk.len())?))
+        Ok(BatchResult::Sent(parse_expo_response(&answer, chunk.len())?))
     }
 }
 
@@ -357,15 +364,19 @@ impl PushSender for ExpoSender {
         // Expo takes at most 100 messages per request.
         for chunk in messages.chunks(100) {
             match self.send_chunk(chunk).await? {
-                Ok(tickets) => outcomes.extend(tickets),
-                Err(bad_req) if chunk.len() == 1 => outcomes.push(SendOutcome::Failed(bad_req)),
-                Err(_) => {
+                BatchResult::Sent(tickets) => outcomes.extend(tickets),
+                BatchResult::BadRequest(bad_req) if chunk.len() == 1 => {
+                    outcomes.push(SendOutcome::Failed(bad_req))
+                }
+                BatchResult::BadRequest(_) => {
                     // One malformed or mismatched-project token rejects the whole batch with 400;
                     // isolate each device so valid phones still receive the notification.
                     for m in chunk {
                         match self.send_chunk(std::slice::from_ref(m)).await {
-                            Ok(Ok(tickets)) => outcomes.extend(tickets),
-                            Ok(Err(e)) | Err(e) => outcomes.push(SendOutcome::Failed(e)),
+                            Ok(BatchResult::Sent(tickets)) => outcomes.extend(tickets),
+                            Ok(BatchResult::BadRequest(e)) | Err(e) => {
+                                outcomes.push(SendOutcome::Failed(e))
+                            }
                         }
                     }
                 }
