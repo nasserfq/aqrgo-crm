@@ -146,6 +146,8 @@ pub(crate) fn normalize(s: &str) -> String {
             'ة' => 'ه',
             'ؤ' => 'و',
             'ئ' => 'ي',
+            '\u{0660}'..='\u{0669}' => char::from(b'0' + (c as u32 - 0x0660) as u8),
+            '\u{06F0}'..='\u{06F9}' => char::from(b'0' + (c as u32 - 0x06F0) as u8),
             _ => c,
         })
         .collect::<String>()
@@ -225,6 +227,13 @@ mod tests {
     fn spelling_variants_are_not_slips() {
         let msg = "ارض للبيع واجهة شماليه حي الملقا";
         let rows = [row("أرض للبيع", "حي الملقا واجهة شمالية")];
+        assert!(find_suspects(msg, &rows).is_empty());
+    }
+
+    #[test]
+    fn arabic_indic_digits_in_words_are_not_slips() {
+        let msg = "فيلا١ في حي الملقا دور٢";
+        let rows = [row("فيلا1", "حي الملقا دور2")];
         assert!(find_suspects(msg, &rows).is_empty());
     }
 

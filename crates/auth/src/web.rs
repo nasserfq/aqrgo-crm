@@ -4,14 +4,14 @@
 use askama::Template;
 use axum::{
     extract::{Query, Request, State},
-    http::{header, StatusCode},
+    http::{header, HeaderMap, StatusCode},
     middleware::Next,
     response::{Html, IntoResponse, Redirect, Response},
     routing::{get, post},
     Extension, Form, Router,
 };
 use axum_extra::extract::cookie::{Cookie, CookieJar, SameSite};
-use common::{ui::Nav, CurrentUser};
+use common::{rate_limit::RateLimiter, ui::Nav, CurrentUser};
 use rand::{distributions::Alphanumeric, Rng};
 use serde::Deserialize;
 
@@ -81,6 +81,7 @@ pub struct AuthWeb {
     pub apple: AppleVerifier,
     /// Checks the website's Apple tokens (audience: the Services ID).
     pub apple_web: Option<AppleVerifier>,
+    pub(crate) auth_limiter: RateLimiter,
     http: reqwest::Client,
 }
 
@@ -96,6 +97,7 @@ impl AuthWeb {
             service,
             config,
             apple: AppleVerifier::new(APP_BUNDLE_ID, apple_keys),
+            auth_limiter: RateLimiter::new(30, std::time::Duration::from_secs(600)),
             http: reqwest::Client::builder()
                 .connect_timeout(std::time::Duration::from_secs(5))
                 .timeout(std::time::Duration::from_secs(15))
@@ -103,6 +105,36 @@ impl AuthWeb {
                 .unwrap_or_else(|_| reqwest::Client::new()),
         }
     }
+}
+
+/// Best-effort client IP from reverse-proxy headers (Cloudflare / kamal-proxy).
+pub(crate) fn client_ip(headers: &HeaderMap) -> String {
+    if let Some(ip) = headers
+        .get("cf-connecting-ip")
+        .and_then(|v| v.to_str().ok())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        return ip.to_string();
+    }
+    if let Some(ip) = headers
+        .get("x-forwarded-for")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.split(',').next())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        return ip.to_string();
+    }
+    if let Some(ip) = headers
+        .get("x-real-ip")
+        .and_then(|v| v.to_str().ok())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        return ip.to_string();
+    }
+    "local".to_string()
 }
 
 /// Public routes (no session needed).
@@ -280,8 +312,12 @@ fn back_to_app(link: String) -> Response {
 }
 
 fn render<T: Template>(t: &T) -> Response {
+    render_status(StatusCode::OK, t)
+}
+
+fn render_status<T: Template>(status: StatusCode, t: &T) -> Response {
     match common::ui::render(t) {
-        Ok(html) => Html(html).into_response(),
+        Ok(html) => (status, Html(html)).into_response(),
         Err(e) => {
             tracing::error!(error = %e);
             (StatusCode::INTERNAL_SERVER_ERROR, "template error").into_response()
@@ -325,8 +361,24 @@ struct EmailForm {
     email: String,
 }
 
-async fn request_code(State(s): State<AuthWeb>, Form(f): Form<EmailForm>) -> Response {
+async fn request_code(
+    State(s): State<AuthWeb>,
+    headers: HeaderMap,
+    Form(f): Form<EmailForm>,
+) -> Response {
     let google = s.config.google.is_some();
+    if !s.auth_limiter.check(&client_ip(&headers)) {
+        return render_status(
+            StatusCode::TOO_MANY_REQUESTS,
+            &LoginPage {
+                step: Step::Email,
+                email: f.email,
+                error: Some(AuthError::TooManyRequests.to_string()),
+                google,
+                apple: s.apple_web.is_some(),
+            },
+        );
+    }
     match s.service.request_code(&f.email).await {
         Ok(()) => render(&LoginPage {
             step: Step::Code,
@@ -359,8 +411,21 @@ struct VerifyForm {
 async fn verify_code(
     State(s): State<AuthWeb>,
     jar: CookieJar,
+    headers: HeaderMap,
     Form(f): Form<VerifyForm>,
 ) -> Response {
+    if !s.auth_limiter.check(&client_ip(&headers)) {
+        return render_status(
+            StatusCode::TOO_MANY_REQUESTS,
+            &LoginPage {
+                step: Step::Code,
+                email: f.email,
+                error: Some(AuthError::TooManyRequests.to_string()),
+                google: s.config.google.is_some(),
+                apple: s.apple_web.is_some(),
+            },
+        );
+    }
     match s.service.verify_code(&f.email, &f.code).await {
         Ok(token) => (jar.add(session_cookie(&s.config, token)), Redirect::to("/")).into_response(),
         Err(e) => {
@@ -565,38 +630,48 @@ async fn google_callback(
     let jar = jar
         .remove(Cookie::build(STATE_COOKIE).path("/auth/google").build())
         .remove(Cookie::build(APP_COOKIE).path("/auth/google").build());
-    let signed_in = s
-        .service
-        .sign_in_verified_email(&user.email, &user.name)
-        .await;
-    match (signed_in, app) {
-        // The phone app gets a one-time code, never the token, in the redirect.
-        (Ok(token), Some(app)) => match s.handoff.issue(token, app_return(&app).1.into()).await {
-            Ok(code) => (
+    match app {
+        // The phone/desktop app gets a one-time code; the session is minted only on redeem.
+        Some(app) => match s
+            .service
+            .upsert_verified_email(&user.email, &user.name)
+            .await
+        {
+            Ok(user_id) => match s.handoff.issue(user_id, app_return(&app).1.into()).await {
+                Ok(code) => (
+                    jar,
+                    back_to_app(format!("{}?code={code}", app_return(&app).0)),
+                )
+                    .into_response(),
+                Err(e) => {
+                    tracing::error!(error = %e, "google app handoff");
+                    (jar, back_to_app(failed_to)).into_response()
+                }
+            },
+            Err(AuthError::NotAllowed) => (
                 jar,
-                back_to_app(format!("{}?code={code}", app_return(&app).0)),
+                back_to_app(format!("{}?error=not_allowed", app_return(&app).0)),
             )
                 .into_response(),
             Err(e) => {
-                tracing::error!(error = %e, "google app handoff");
+                tracing::error!(error = %e, "google sign-in");
                 (jar, back_to_app(failed_to)).into_response()
             }
         },
-        (Ok(token), None) => {
-            (jar.add(session_cookie(&s.config, token)), Redirect::to("/")).into_response()
-        }
-        (Err(AuthError::NotAllowed), Some(app)) => (
-            jar,
-            back_to_app(format!("{}?error=not_allowed", app_return(&app).0)),
-        )
-            .into_response(),
-        (Err(AuthError::NotAllowed), None) => {
-            (jar, Redirect::to("/login?error=not_allowed")).into_response()
-        }
-        (Err(e), _) => {
-            tracing::error!(error = %e, "google sign-in");
-            (jar, back_to_app(failed_to)).into_response()
-        }
+        None => match s
+            .service
+            .sign_in_verified_email(&user.email, &user.name)
+            .await
+        {
+            Ok(token) => (jar.add(session_cookie(&s.config, token)), Redirect::to("/")).into_response(),
+            Err(AuthError::NotAllowed) => {
+                (jar, Redirect::to("/login?error=not_allowed")).into_response()
+            }
+            Err(e) => {
+                tracing::error!(error = %e, "google sign-in");
+                (jar, back_to_app(failed_to)).into_response()
+            }
+        },
     }
 }
 
@@ -614,9 +689,16 @@ async fn app_session(
     Form(f): Form<AppSessionForm>,
 ) -> Response {
     match s.handoff.redeem(f.code.trim(), &f.verifier).await {
-        Ok(Some(token)) => {
-            (jar.add(session_cookie(&s.config, token)), Redirect::to("/")).into_response()
-        }
+        Ok(Some(user_id)) => match s.service.issue_session(user_id).await {
+            Ok(token) => {
+                (jar.add(session_cookie(&s.config, token)), Redirect::to("/")).into_response()
+            }
+            Err(AuthError::NotAllowed) => Redirect::to("/login?error=not_allowed").into_response(),
+            Err(e) => {
+                tracing::error!(error = %e, "desktop handoff session");
+                Redirect::to("/login?error=google").into_response()
+            }
+        },
         Ok(None) => {
             tracing::warn!("desktop handoff refused (unknown, used, expired or wrong verifier)");
             Redirect::to("/login?error=google").into_response()

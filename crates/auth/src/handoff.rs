@@ -37,8 +37,9 @@ impl AppHandoff {
         Self { pool }
     }
 
-    /// Stores a signed-in session for the app and returns the one-time code.
-    pub async fn issue(&self, session: String, challenge: String) -> Result<String, sqlx::Error> {
+    /// Stores a signed-in user id for the app and returns the one-time code.
+    /// No session token is stored in the table; the session is minted on redeem.
+    pub async fn issue(&self, user_id: i64, challenge: String) -> Result<String, sqlx::Error> {
         let code: String = rand::thread_rng()
             .sample_iter(&Alphanumeric)
             .take(40)
@@ -48,11 +49,11 @@ impl AppHandoff {
             .execute(&self.pool)
             .await?;
         sqlx::query(
-            "INSERT INTO auth.app_handoffs (code_hash, session, challenge, expires_at)
+            "INSERT INTO auth.app_handoffs (code_hash, user_id, challenge, expires_at)
              VALUES ($1, $2, $3, now() + make_interval(secs => $4))",
         )
         .bind(sha256_hex(&code))
-        .bind(session)
+        .bind(user_id)
         .bind(challenge)
         .bind(TTL_SECONDS as f64)
         .execute(&self.pool)
@@ -60,21 +61,21 @@ impl AppHandoff {
         Ok(code)
     }
 
-    /// Trades a code and the app's verifier for the session token, once.
+    /// Trades a code and the app's verifier for the signed-in user id, once.
     /// Any try uses the code up, right or wrong.
-    pub async fn redeem(&self, code: &str, verifier: &str) -> Result<Option<String>, sqlx::Error> {
-        let row: Option<(String, String)> = sqlx::query_as(
+    pub async fn redeem(&self, code: &str, verifier: &str) -> Result<Option<i64>, sqlx::Error> {
+        let row: Option<(i64, String)> = sqlx::query_as(
             "DELETE FROM auth.app_handoffs WHERE code_hash = $1 AND expires_at > now()
-             RETURNING session, challenge",
+             RETURNING user_id, challenge",
         )
         .bind(sha256_hex(code))
         .fetch_optional(&self.pool)
         .await?;
-        let Some((session, challenge)) = row else {
+        let Some((user_id, challenge)) = row else {
             return Ok(None);
         };
         let actual = sha256_hex(verifier);
-        Ok(bool::from(actual.as_bytes().ct_eq(challenge.as_bytes())).then_some(session))
+        Ok(bool::from(actual.as_bytes().ct_eq(challenge.as_bytes())).then_some(user_id))
     }
 }
 

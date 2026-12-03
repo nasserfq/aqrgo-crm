@@ -16,9 +16,18 @@ pub static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("./migrations");
 
 /// Deletes a user's unconfirmed drafts (their account is being deleted).
 pub async fn forget_owner(pool: &sqlx::PgPool, owner: i64) -> Result<(), sqlx::Error> {
+    let mut conn = pool.acquire().await?;
+    forget_owner_tx(&mut conn, owner).await
+}
+
+/// Deletes a user's unconfirmed drafts inside an existing transaction.
+pub async fn forget_owner_tx(
+    conn: &mut sqlx::PgConnection,
+    owner: i64,
+) -> Result<(), sqlx::Error> {
     sqlx::query("DELETE FROM telegram.drafts WHERE owner_id = $1")
         .bind(owner)
-        .execute(pool)
+        .execute(conn)
         .await?;
     Ok(())
 }

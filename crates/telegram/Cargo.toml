@@ -20,7 +20,7 @@ thiserror.workspace = true
 async-trait.workspace = true
 teloxide-core.workspace = true
 subtle.workspace = true
+tokio.workspace = true
 
 [dev-dependencies]
-tokio.workspace = true
 testkit.workspace = true

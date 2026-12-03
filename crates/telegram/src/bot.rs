@@ -1,4 +1,7 @@
-use std::sync::Arc;
+use std::{
+    collections::HashMap,
+    sync::{Arc, Mutex, Weak},
+};
 
 use ai::LeadExtractor;
 use auth::{AuthService, Channel, LinkOutcome};
@@ -75,12 +78,15 @@ const MENU_NEW: &str = "➕ عرض جديد خطوة بخطوة";
 const MENU_LAST: &str = "📋 آخر العروض";
 const DATE_FIELD: &str = "listed_on";
 
+type ChatLocks = Arc<Mutex<HashMap<(Channel, i64), Weak<tokio::sync::Mutex<()>>>>>;
+
 #[derive(Clone)]
 pub struct Bot {
     store: Store,
     auth: AuthService,
     listings: ListingsService,
     extractor: Option<Arc<dyn LeadExtractor>>,
+    chat_locks: ChatLocks,
 }
 
 fn label(key: &str) -> &'static str {
@@ -216,6 +222,7 @@ impl Bot {
             auth,
             listings,
             extractor,
+            chat_locks: Arc::new(Mutex::new(HashMap::new())),
         }
     }
 
@@ -223,7 +230,27 @@ impl Bot {
         self.store.cleanup().await
     }
 
+    /// Serializes concurrent worker updates for the same `(channel, chat_id)` so rapid
+    /// messages or double-taps cannot race on `chat_state` / `drafts`.
+    fn chat_lock(&self, channel: Channel, chat_id: i64) -> Arc<tokio::sync::Mutex<()>> {
+        let mut map = self.chat_locks.lock().unwrap_or_else(|e| e.into_inner());
+        if map.len() > 1024 {
+            map.retain(|_, v| v.strong_count() > 0);
+        }
+        if let Some(existing) = map.get(&(channel, chat_id)).and_then(Weak::upgrade) {
+            return existing;
+        }
+        let lock = Arc::new(tokio::sync::Mutex::new(()));
+        map.insert((channel, chat_id), Arc::downgrade(&lock));
+        lock
+    }
+
     pub async fn handle(&self, out: &dyn Outbox, msg: Incoming) -> Result<(), BotError> {
+        let chat_id = match &msg {
+            Incoming::Text { chat_id, .. } | Incoming::Callback { chat_id, .. } => *chat_id,
+        };
+        let lock = self.chat_lock(out.channel(), chat_id);
+        let _guard = lock.lock().await;
         match msg {
             Incoming::Text {
                 chat_id,

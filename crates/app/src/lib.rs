@@ -43,6 +43,7 @@ pub struct Modules {
     pub whatsapp: Option<whatsapp::webhook::HookConfig>,
     /// Reads pasted leads for the app's "paste a lead" box (None without AWS).
     pub extractor: Option<Arc<dyn ai::LeadExtractor>>,
+    extract_limiter: common::rate_limit::RateLimiter,
     pool: PgPool,
 }
 
@@ -74,6 +75,10 @@ impl Modules {
             telegram_secret,
             whatsapp,
             extractor: None,
+            extract_limiter: common::rate_limit::RateLimiter::new(
+                20,
+                std::time::Duration::from_secs(600),
+            ),
             pool,
         }
     }
@@ -122,26 +127,23 @@ async fn delete_account(
     axum::Extension(user): axum::Extension<common::CurrentUser>,
 ) -> axum::response::Response {
     let result: Result<(), String> = async {
-        m.push
-            .forget_owner(user.id)
+        let mut tx = m.pool.begin().await.map_err(|e| e.to_string())?;
+        push::PushService::forget_owner_tx(&mut tx, user.id)
             .await
             .map_err(|e| e.to_string())?;
-        m.sites
-            .forget_owner(user.id)
+        sites::SitesService::forget_owner_tx(&mut tx, user.id)
             .await
             .map_err(|e| e.to_string())?;
-        telegram::forget_owner(&m.pool, user.id)
+        telegram::forget_owner_tx(&mut tx, user.id)
             .await
             .map_err(|e| e.to_string())?;
-        m.listings
-            .forget_owner(user.id)
+        listings::ListingsService::forget_owner_tx(&mut tx, user.id)
             .await
             .map_err(|e| e.to_string())?;
-        m.auth_web
-            .service
-            .delete_user(user.id)
+        auth::AuthService::delete_user_tx(&mut tx, user.id)
             .await
-            .map_err(|e| e.to_string())
+            .map_err(|e| e.to_string())?;
+        tx.commit().await.map_err(|e| e.to_string())
     }
     .await;
     match result {
@@ -166,6 +168,7 @@ struct ExtractRequest {
 /// a draft and the person checks it before saving.
 async fn extract_listings(
     axum::extract::State(m): axum::extract::State<Modules>,
+    axum::Extension(user): axum::Extension<common::CurrentUser>,
     axum::Json(r): axum::Json<ExtractRequest>,
 ) -> axum::response::Response {
     const MAX_CHARS: usize = 4000;
@@ -185,6 +188,9 @@ async fn extract_listings(
             "القراءة الآلية غير متاحة الآن، عبّئ الخانات يدوياً",
         );
     };
+    if !m.extract_limiter.check(&user.id.to_string()) {
+        return auth::api::error(StatusCode::TOO_MANY_REQUESTS, "طلبات كثيرة، حاول بعد قليل");
+    }
     match extractor.extract(text, common::dates::today_riyadh()).await {
         Ok(drafts) => axum::Json(serde_json::json!({ "listings": drafts })).into_response(),
         Err(e) => {
@@ -255,7 +261,11 @@ pub fn router(m: &Modules) -> Router {
         .merge(api);
 
     if let Some(secret) = &m.telegram_secret {
-        app = app.merge(telegram::webhook::router(m.jobs.clone(), secret.clone()));
+        app = app.merge(telegram::webhook::router(
+            m.jobs.clone(),
+            m.pool.clone(),
+            secret.clone(),
+        ));
     }
     if let Some(hook) = &m.whatsapp {
         app = app.merge(whatsapp::webhook::router(

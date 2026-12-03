@@ -370,19 +370,41 @@ impl AuthService {
         .await?)
     }
 
+    /// Upserts a user for a verified email without minting a session yet
+    /// (used when handing sign-in back to the phone/desktop app via PKCE).
+    pub async fn upsert_verified_email(
+        &self,
+        raw_email: &str,
+        name: &str,
+    ) -> Result<i64, AuthError> {
+        let email = normalize_email(raw_email)?;
+        if !self.config.allows(&email) {
+            return Err(AuthError::NotAllowed);
+        }
+        self.upsert_user(&email, Some(name.trim()).filter(|n| !n.is_empty()))
+            .await
+    }
+
+    /// Mints a new session for an existing user after checking they are still allowed.
+    pub async fn issue_session(&self, user_id: i64) -> Result<String, AuthError> {
+        let email: Option<String> =
+            sqlx::query_scalar("SELECT email FROM auth.users WHERE id = $1")
+                .bind(user_id)
+                .fetch_optional(&self.pool)
+                .await?;
+        if !email.is_some_and(|e| self.config.allows(&e)) {
+            return Err(AuthError::NotAllowed);
+        }
+        self.new_session(user_id).await
+    }
+
     /// For identity providers that already verified the email (Google).
     pub async fn sign_in_verified_email(
         &self,
         raw_email: &str,
         name: &str,
     ) -> Result<String, AuthError> {
-        let email = normalize_email(raw_email)?;
-        if !self.config.allows(&email) {
-            return Err(AuthError::NotAllowed);
-        }
-        let user_id = self
-            .upsert_user(&email, Some(name.trim()).filter(|n| !n.is_empty()))
-            .await?;
+        let user_id = self.upsert_verified_email(raw_email, name).await?;
         self.new_session(user_id).await
     }
 
@@ -471,15 +493,26 @@ impl AuthService {
     /// Deletes the account, its sessions and chat links. Other modules delete
     /// their own data first (see the app's delete-account route).
     pub async fn delete_user(&self, user_id: i64) -> Result<(), AuthError> {
+        let mut tx = self.pool.begin().await?;
+        Self::delete_user_tx(&mut tx, user_id).await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    /// Deletes the account inside an existing transaction so all modules commit atomically.
+    pub async fn delete_user_tx(
+        conn: &mut sqlx::PgConnection,
+        user_id: i64,
+    ) -> Result<(), AuthError> {
         let email: Option<String> =
             sqlx::query_scalar("DELETE FROM auth.users WHERE id = $1 RETURNING email")
                 .bind(user_id)
-                .fetch_optional(&self.pool)
+                .fetch_optional(&mut *conn)
                 .await?;
         if let Some(email) = email {
             sqlx::query("DELETE FROM auth.login_codes WHERE email = $1")
                 .bind(email)
-                .execute(&self.pool)
+                .execute(&mut *conn)
                 .await?;
         }
         Ok(())

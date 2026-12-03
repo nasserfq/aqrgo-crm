@@ -14,6 +14,7 @@ async fn telegram_queries_use_indexes() {
             // The hourly sweep and account deletion.
             "DELETE FROM telegram.drafts WHERE created_at < now() - interval '7 days'",
             "DELETE FROM telegram.drafts WHERE owner_id = 1",
+            "DELETE FROM telegram.seen_updates WHERE seen_at < now() - interval '7 days'",
             // What ON DELETE CASCADE runs for every deleted draft.
             "DELETE FROM telegram.chat_state WHERE draft_id = 1",
         ],

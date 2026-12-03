@@ -46,18 +46,35 @@ impl Jobs {
         payload: &P,
         max_attempts: i32,
     ) -> Result<i64, sqlx::Error> {
+        let mut conn = self.pool.acquire().await?;
+        let id = Self::enqueue_with_attempts_tx(&mut conn, kind, payload, max_attempts).await?;
+        self.notify();
+        Ok(id)
+    }
+
+    /// Inserts a job inside an existing transaction. Call [`Self::notify`] after
+    /// committing so an idle worker wakes up immediately.
+    pub async fn enqueue_with_attempts_tx<P: Serialize>(
+        conn: &mut sqlx::PgConnection,
+        kind: &str,
+        payload: &P,
+        max_attempts: i32,
+    ) -> Result<i64, sqlx::Error> {
         let payload =
             serde_json::to_value(payload).map_err(|e| sqlx::Error::Encode(Box::new(e)))?;
-        let id: i64 = sqlx::query_scalar(
+        sqlx::query_scalar(
             "INSERT INTO jobs.jobs (kind, payload, max_attempts) VALUES ($1, $2, $3) RETURNING id",
         )
         .bind(kind)
         .bind(payload)
         .bind(max_attempts.max(1))
-        .fetch_one(&self.pool)
-        .await?;
+        .fetch_one(conn)
+        .await
+    }
+
+    /// Wakes one idle worker (use after committing a transactional enqueue).
+    pub fn notify(&self) {
         self.wake.notify_one();
-        Ok(id)
     }
 
     pub async fn state(&self, id: i64) -> Result<Option<JobState>, sqlx::Error> {

@@ -414,16 +414,16 @@ async fn the_app_signs_in_with_google_through_a_one_time_code() {
     assert_eq!(location, "aqrgo://auth?error=google");
 
     // After Google, the app holds a one-time code; with the verifier it gets a token.
-    let session = modules
+    let user_id = modules
         .auth_web
         .service
-        .sign_in_verified_email("nasser@example.com", "Nasser")
+        .upsert_verified_email("nasser@example.com", "Nasser")
         .await
         .unwrap();
     let code = modules
         .auth_web
         .handoff
-        .issue(session, challenge)
+        .issue(user_id, challenge)
         .await
         .unwrap();
     let (status, body) = call(
@@ -438,17 +438,17 @@ async fn the_app_signs_in_with_google_through_a_one_time_code() {
     assert_eq!(body["error"], "تعذر الدخول عبر Google، حاول مرة أخرى");
 
     let code = {
-        let session = modules
+        let user_id = modules
             .auth_web
             .service
-            .sign_in_verified_email("nasser@example.com", "Nasser")
+            .upsert_verified_email("nasser@example.com", "Nasser")
             .await
             .unwrap();
         let challenge = hex::encode(sha2::Sha256::digest(verifier.as_bytes()));
         modules
             .auth_web
             .handoff
-            .issue(session, challenge)
+            .issue(user_id, challenge)
             .await
             .unwrap()
     };
@@ -846,6 +846,51 @@ async fn the_app_pastes_a_lead_and_gets_draft_rows() {
     )
     .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    // 19 more valid calls hit the 20-request per-user window; the 21st is throttled.
+    for _ in 0..19 {
+        let (status, _) = call(
+            &app,
+            Method::POST,
+            "/api/v1/listings/extract",
+            Some(&me),
+            Some(json!({ "text": "للبيع أرض" })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+    }
+    let (status, _) = call(
+        &app,
+        Method::POST,
+        "/api/v1/listings/extract",
+        Some(&me),
+        Some(json!({ "text": "للبيع أرض" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+}
+
+#[tokio::test]
+async fn auth_code_endpoint_is_rate_limited_per_client_ip() {
+    let (app, _) = app().await;
+    let post_code = |ip: &str, i: usize| {
+        Request::post("/api/v1/auth/code")
+            .header(header::CONTENT_TYPE, "application/json")
+            .header("cf-connecting-ip", ip)
+            .body(Body::from(
+                json!({ "email": format!("user{i}@example.com") }).to_string(),
+            ))
+            .unwrap()
+    };
+    for i in 0..30 {
+        let res = app.clone().oneshot(post_code("203.0.113.10", i)).await.unwrap();
+        assert_eq!(res.status(), StatusCode::NO_CONTENT, "call {i}");
+    }
+    let res = app.clone().oneshot(post_code("203.0.113.10", 30)).await.unwrap();
+    assert_eq!(res.status(), StatusCode::TOO_MANY_REQUESTS);
+    // A different client IP is unaffected.
+    let res = app.clone().oneshot(post_code("203.0.113.11", 31)).await.unwrap();
+    assert_eq!(res.status(), StatusCode::NO_CONTENT);
 }
 
 async fn app_with_bots() -> (Router, Inbox, app::Modules) {
@@ -1083,16 +1128,16 @@ async fn the_desktop_app_signs_in_with_google_through_its_own_link() {
 
     // Back in its window, the app trades the one-time code for a web session.
     let issue = || async {
-        let session = modules
+        let user_id = modules
             .auth_web
             .service
-            .sign_in_verified_email("nasser@example.com", "Nasser")
+            .upsert_verified_email("nasser@example.com", "Nasser")
             .await
             .unwrap();
         modules
             .auth_web
             .handoff
-            .issue(session, challenge.clone())
+            .issue(user_id, challenge.clone())
             .await
             .unwrap()
     };

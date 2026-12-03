@@ -101,12 +101,20 @@ async fn receive(State(s): State<HookState>, headers: HeaderMap, body: Bytes) ->
         let Some(id) = message["id"].as_str() else {
             continue;
         };
-        // Meta retries deliveries; only the first copy of a message is queued.
+        let mut tx = match s.pool.begin().await {
+            Ok(tx) => tx,
+            Err(e) => {
+                tracing::error!(error = %e, "could not start whatsapp webhook transaction");
+                return StatusCode::SERVICE_UNAVAILABLE;
+            }
+        };
+        // Meta retries deliveries; deduplicate and enqueue in one transaction so a
+        // crash between the two can never drop or duplicate a message.
         let first: Result<Option<String>, _> = sqlx::query_scalar(
             "INSERT INTO whatsapp.seen_messages (id) VALUES ($1) ON CONFLICT DO NOTHING RETURNING id",
         )
         .bind(id)
-        .fetch_optional(&s.pool)
+        .fetch_optional(&mut *tx)
         .await;
         match first {
             Ok(Some(_)) => {}
@@ -117,14 +125,15 @@ async fn receive(State(s): State<HookState>, headers: HeaderMap, body: Bytes) ->
             }
         }
         // One attempt only: a retried job could send duplicate replies.
-        if let Err(e) = s.jobs.enqueue_with_attempts(JOB_KIND, message, 1).await {
+        if let Err(e) = jobs::Jobs::enqueue_with_attempts_tx(&mut tx, JOB_KIND, message, 1).await {
             tracing::error!(error = %e, "could not queue whatsapp message");
-            let _ = sqlx::query("DELETE FROM whatsapp.seen_messages WHERE id = $1")
-                .bind(id)
-                .execute(&s.pool)
-                .await;
             return StatusCode::SERVICE_UNAVAILABLE;
         }
+        if let Err(e) = tx.commit().await {
+            tracing::error!(error = %e, "could not commit whatsapp webhook transaction");
+            return StatusCode::SERVICE_UNAVAILABLE;
+        }
+        s.jobs.notify();
     }
     StatusCode::OK
 }

@@ -29,13 +29,23 @@ pub struct SitesService {
 impl SitesService {
     /// Deletes a user's site and its settings (their account is being deleted).
     pub async fn forget_owner(&self, owner: i64) -> Result<(), sqlx::Error> {
+        let mut tx = self.pool.begin().await?;
+        Self::forget_owner_tx(&mut tx, owner).await?;
+        tx.commit().await
+    }
+
+    /// Deletes a user's site and its settings inside an existing transaction.
+    pub async fn forget_owner_tx(
+        conn: &mut sqlx::PgConnection,
+        owner: i64,
+    ) -> Result<(), sqlx::Error> {
         sqlx::query("DELETE FROM sites.hidden_listings WHERE owner_id = $1")
             .bind(owner)
-            .execute(&self.pool)
+            .execute(&mut *conn)
             .await?;
         sqlx::query("DELETE FROM sites.sites WHERE owner_id = $1")
             .bind(owner)
-            .execute(&self.pool)
+            .execute(&mut *conn)
             .await?;
         Ok(())
     }

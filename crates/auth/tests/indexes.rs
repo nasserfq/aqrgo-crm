@@ -20,6 +20,7 @@ async fn auth_queries_use_indexes() {
             "DELETE FROM auth.sessions WHERE user_id = 1",
             "DELETE FROM auth.telegram_link_tokens WHERE user_id = 1",
             "DELETE FROM auth.sign_in_emails WHERE user_id = 1",
+            "DELETE FROM auth.app_handoffs WHERE user_id = 1",
         ],
     )
     .await;

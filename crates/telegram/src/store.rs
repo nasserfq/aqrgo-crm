@@ -138,9 +138,12 @@ impl Store {
         Ok(())
     }
 
-    /// Drafts nobody confirmed within a week are dropped.
+    /// Drafts nobody confirmed and seen update ids older than a week are dropped.
     pub async fn cleanup(&self) -> Result<(), sqlx::Error> {
         sqlx::query("DELETE FROM telegram.drafts WHERE created_at < now() - interval '7 days'")
+            .execute(&self.pool)
+            .await?;
+        sqlx::query("DELETE FROM telegram.seen_updates WHERE seen_at < now() - interval '7 days'")
             .execute(&self.pool)
             .await?;
         Ok(())

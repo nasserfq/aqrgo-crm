@@ -80,9 +80,18 @@ fn valid_token(t: &str) -> bool {
 impl PushService {
     /// Forgets every phone of a user (their account is being deleted).
     pub async fn forget_owner(&self, owner: i64) -> Result<(), sqlx::Error> {
+        let mut conn = self.pool.acquire().await?;
+        Self::forget_owner_tx(&mut conn, owner).await
+    }
+
+    /// Forgets every phone of a user inside an existing transaction.
+    pub async fn forget_owner_tx(
+        conn: &mut sqlx::PgConnection,
+        owner: i64,
+    ) -> Result<(), sqlx::Error> {
         sqlx::query("DELETE FROM push.devices WHERE owner_id = $1")
             .bind(owner)
-            .execute(&self.pool)
+            .execute(conn)
             .await?;
         Ok(())
     }

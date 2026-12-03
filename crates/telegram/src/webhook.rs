@@ -133,15 +133,17 @@ pub fn to_incoming(update: Update) -> Option<Incoming> {
 #[derive(Clone)]
 struct HookState {
     jobs: jobs::Jobs,
+    pool: sqlx::PgPool,
     secret: Arc<String>,
 }
 
 /// POST /telegram/webhook — verifies Telegram's secret header and queues the update.
-pub fn router(jobs: jobs::Jobs, secret: String) -> Router {
+pub fn router(jobs: jobs::Jobs, pool: sqlx::PgPool, secret: String) -> Router {
     Router::new()
         .route(WEBHOOK_PATH, post(receive))
         .with_state(HookState {
             jobs,
+            pool,
             secret: Arc::new(secret),
         })
 }
@@ -157,11 +159,42 @@ async fn receive(State(s): State<HookState>, headers: HeaderMap, body: Bytes) ->
     let Ok(update) = serde_json::from_slice::<serde_json::Value>(&body) else {
         return StatusCode::OK;
     };
+    let Some(update_id) = update["update_id"].as_i64() else {
+        return StatusCode::OK;
+    };
+    let mut tx = match s.pool.begin().await {
+        Ok(tx) => tx,
+        Err(e) => {
+            tracing::error!(error = %e, "could not start telegram webhook transaction");
+            return StatusCode::SERVICE_UNAVAILABLE;
+        }
+    };
+    // Telegram retries deliveries on timeouts or restarts; deduplicate and enqueue
+    // in one transaction so the same update_id is never processed twice.
+    let first: Result<Option<i64>, _> = sqlx::query_scalar(
+        "INSERT INTO telegram.seen_updates (update_id) VALUES ($1) ON CONFLICT DO NOTHING RETURNING update_id",
+    )
+    .bind(update_id)
+    .fetch_optional(&mut *tx)
+    .await;
+    match first {
+        Ok(Some(_)) => {}
+        Ok(None) => return StatusCode::OK,
+        Err(e) => {
+            tracing::error!(error = %e, "could not record telegram update");
+            return StatusCode::SERVICE_UNAVAILABLE; // Telegram will retry delivery.
+        }
+    }
     // One attempt only: a retried update could send duplicate replies.
-    if let Err(e) = s.jobs.enqueue_with_attempts(JOB_KIND, &update, 1).await {
+    if let Err(e) = jobs::Jobs::enqueue_with_attempts_tx(&mut tx, JOB_KIND, &update, 1).await {
         tracing::error!(error = %e, "could not queue telegram update");
         return StatusCode::SERVICE_UNAVAILABLE; // Telegram will retry delivery.
     }
+    if let Err(e) = tx.commit().await {
+        tracing::error!(error = %e, "could not commit telegram webhook transaction");
+        return StatusCode::SERVICE_UNAVAILABLE;
+    }
+    s.jobs.notify();
     StatusCode::OK
 }
 

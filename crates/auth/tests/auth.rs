@@ -440,19 +440,24 @@ mod app_handoff {
         hex::encode(Sha256::digest(verifier.as_bytes()))
     }
 
-    async fn pool() -> sqlx::PgPool {
+    async fn pool_and_user() -> (sqlx::PgPool, i64) {
         let pool = testkit::fresh_pool().await;
         common::db::migrate_module(&pool, auth::SCHEMA, &auth::MIGRATOR)
             .await
             .unwrap();
-        pool
+        let user_id: i64 =
+            sqlx::query_scalar("INSERT INTO auth.users (email) VALUES ('handoff@example.com') RETURNING id")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        (pool, user_id)
     }
 
     #[tokio::test]
     async fn a_code_survives_a_restart_and_works_once() {
-        let pool = pool().await;
+        let (pool, user_id) = pool_and_user().await;
         let code = AppHandoff::new(pool.clone())
-            .issue("sess".into(), challenge("secret-verifier"))
+            .issue(user_id, challenge("secret-verifier"))
             .await
             .unwrap();
         // A new server process (after a deploy) still knows the code.
@@ -461,9 +466,8 @@ mod app_handoff {
             after_restart
                 .redeem(&code, "secret-verifier")
                 .await
-                .unwrap()
-                .as_deref(),
-            Some("sess")
+                .unwrap(),
+            Some(user_id)
         );
         assert_eq!(
             after_restart
@@ -477,9 +481,10 @@ mod app_handoff {
 
     #[tokio::test]
     async fn a_wrong_verifier_burns_the_code() {
-        let h = AppHandoff::new(pool().await);
+        let (pool, user_id) = pool_and_user().await;
+        let h = AppHandoff::new(pool);
         let code = h
-            .issue("sess".into(), challenge("secret-verifier"))
+            .issue(user_id, challenge("secret-verifier"))
             .await
             .unwrap();
         assert_eq!(h.redeem(&code, "guess").await.unwrap(), None);

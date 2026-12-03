@@ -4,6 +4,7 @@
 pub mod dates;
 pub mod db;
 pub mod digits;
+pub mod rate_limit;
 pub mod ui;
 
 /// The signed-in person, put into request extensions by the `auth` module's

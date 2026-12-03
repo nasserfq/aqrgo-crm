@@ -16,7 +16,7 @@ use serde::Deserialize;
 use serde_json::json;
 
 use crate::{
-    web::{telegram_link_url, whatsapp_link_url, AuthWeb},
+    web::{client_ip, telegram_link_url, whatsapp_link_url, AuthWeb},
     AuthError, Channel,
 };
 
@@ -101,7 +101,14 @@ struct CodeRequest {
     email: String,
 }
 
-async fn request_code(State(state): State<AuthWeb>, Json(r): Json<CodeRequest>) -> Response {
+async fn request_code(
+    State(state): State<AuthWeb>,
+    headers: HeaderMap,
+    Json(r): Json<CodeRequest>,
+) -> Response {
+    if !state.auth_limiter.check(&client_ip(&headers)) {
+        return auth_error(AuthError::TooManyRequests);
+    }
     match state.service.request_code(&r.email).await {
         Ok(()) => StatusCode::NO_CONTENT.into_response(),
         Err(e) => auth_error(e),
@@ -119,7 +126,14 @@ struct VerifyRequest {
     apple_identity_token: Option<String>,
 }
 
-async fn verify_code(State(state): State<AuthWeb>, Json(r): Json<VerifyRequest>) -> Response {
+async fn verify_code(
+    State(state): State<AuthWeb>,
+    headers: HeaderMap,
+    Json(r): Json<VerifyRequest>,
+) -> Response {
+    if !state.auth_limiter.check(&client_ip(&headers)) {
+        return auth_error(AuthError::TooManyRequests);
+    }
     // Check Apple's token first: a bad one must not spend the emailed code.
     let apple_email = match r.apple_identity_token.as_deref().filter(|t| !t.is_empty()) {
         Some(t) => match state.apple.verify(t).await {
@@ -169,12 +183,16 @@ async fn google(State(state): State<AuthWeb>, Json(r): Json<GoogleRequest>) -> R
         Ok(t) => t,
         Err(e) => return auth_error(AuthError::Db(e)),
     };
-    let Some(token) = redeemed else {
+    let Some(user_id) = redeemed else {
         tracing::warn!("google app handoff refused (unknown, used, expired or wrong verifier)");
         return error(
             StatusCode::UNAUTHORIZED,
             "تعذر الدخول عبر Google، حاول مرة أخرى",
         );
+    };
+    let token = match state.service.issue_session(user_id).await {
+        Ok(t) => t,
+        Err(e) => return auth_error(e),
     };
     match state.service.user_for_session(&token).await {
         Ok(Some(user)) => Json(json!({ "token": token, "user": user })).into_response(),

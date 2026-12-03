@@ -38,9 +38,19 @@ pub struct ListingsService {
 impl ListingsService {
     /// Deletes every row a user owns (their account is being deleted).
     pub async fn forget_owner(&self, owner: i64) -> Result<(), ListingsError> {
+        let mut conn = self.pool.acquire().await?;
+        Self::forget_owner_tx(&mut conn, owner).await?;
+        Ok(())
+    }
+
+    /// Deletes every row a user owns inside an existing transaction.
+    pub async fn forget_owner_tx(
+        conn: &mut sqlx::PgConnection,
+        owner: i64,
+    ) -> Result<(), sqlx::Error> {
         sqlx::query("DELETE FROM listings.listings WHERE owner_id = $1")
             .bind(owner)
-            .execute(&self.pool)
+            .execute(conn)
             .await?;
         Ok(())
     }

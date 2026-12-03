@@ -182,6 +182,27 @@ async fn telegram_webhook_rejects_wrong_secret() {
 }
 
 #[tokio::test]
+async fn telegram_webhook_deduplicates_retried_updates() {
+    let pool = testkit::fresh_pool().await;
+    app::migrate(&pool).await.unwrap();
+    let hook = telegram::webhook::router(jobs::Jobs::new(pool.clone()), pool.clone(), "secret".into());
+    for _ in 0..2 {
+        let req = Request::post("/telegram/webhook")
+            .header("x-telegram-bot-api-secret-token", "secret")
+            .body(Body::from(r#"{"update_id":42}"#))
+            .unwrap();
+        let (status, _, _, _) = call(&hook, req).await;
+        assert_eq!(status, StatusCode::OK);
+    }
+    let queued: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM jobs.jobs WHERE kind = 'telegram_update'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(queued, 1, "retried update_id is queued only once");
+}
+
+#[tokio::test]
 async fn account_page_offers_a_whatsapp_link_that_prefills_the_link_message() {
     let (app, inbox) = app().await;
     let me = sign_in(&app, &inbox, "nasser@example.com").await;
