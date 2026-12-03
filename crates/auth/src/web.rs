@@ -299,12 +299,17 @@ struct AppReturnPage {
 /// Sends a sign-in back to the app link `link`: the phone app follows a
 /// redirect, the desktop app needs a page with a button.
 fn back_to_app(link: String) -> Response {
-    if link.starts_with(DESKTOP_RETURN) {
+    let mut res = if link.starts_with(DESKTOP_RETURN) {
         let failed = link.contains("error=");
         render(&AppReturnPage { link, failed })
     } else {
         Redirect::to(&link).into_response()
-    }
+    };
+    res.headers_mut().insert(
+        header::CACHE_CONTROL,
+        axum::http::HeaderValue::from_static("private, no-store"),
+    );
+    res
 }
 
 fn render<T: Template>(t: &T) -> Response {

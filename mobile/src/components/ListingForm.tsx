@@ -82,13 +82,26 @@ type Props = {
   header?: ReactNode;
 };
 
+function normalizeDigits(s: string): string {
+  return s
+    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0));
+}
+
 export function ListingForm({ initial, dateHint, error, busy, onSave, onDelete, header }: Props) {
   const c = useColors();
   const [v, setV] = useState<ListingInput>(initial);
   const set = (k: keyof ListingInput, value: string) => setV((old) => ({ ...old, [k]: value }));
+  const submit = () => {
+    const listed_on = v.listed_on !== undefined ? normalizeDigits(v.listed_on).trim() : undefined;
+    onSave(listed_on !== undefined ? { ...v, listed_on } : v);
+  };
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView
+      style={{ flex: 1 }}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      keyboardVerticalOffset={Platform.OS === 'ios' ? 92 : 0}>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, gap: 20, paddingBottom: 48 }}>
         {header}
         {error ? <Note>{error}</Note> : null}
@@ -121,11 +134,12 @@ export function ListingForm({ initial, dateHint, error, busy, onSave, onDelete, 
           <T style={{ fontFamily: fonts.display, fontSize: 17, color: c.accentDeep }}>التاريخ والحالة</T>
           <Field
             testID="field-listed_on"
-            label="اليوم والتاريخ (ميلادي)"
-            placeholder="اتركه فارغاً لتاريخ اليوم"
+            label="اليوم والتاريخ (YYYY-MM-DD)"
+            placeholder="YYYY-MM-DD (اتركه فارغاً لليوم)"
             value={v.listed_on ?? ''}
             onChangeText={(t) => set('listed_on', t)}
             keyboardType="numbers-and-punctuation"
+            style={{ writingDirection: 'ltr', textAlign: 'right' }}
           />
           {dateHint ? <T style={{ color: c.muted, fontSize: 13 }}>{dateHint}</T> : null}
           <T style={{ fontFamily: fonts.medium, fontSize: 15 }}>الحالة</T>
@@ -135,8 +149,8 @@ export function ListingForm({ initial, dateHint, error, busy, onSave, onDelete, 
             ))}
           </View>
         </View>
-        <Button testID="save" label="حفظ" busy={busy} onPress={() => onSave(v)} />
-        {onDelete ? <Button testID="delete" label="حذف العرض" kind="danger" onPress={onDelete} /> : null}
+        <Button testID="save" label="حفظ" busy={busy} onPress={submit} />
+        {onDelete ? <Button testID="delete" label="حذف العرض" kind="danger" disabled={busy} onPress={onDelete} /> : null}
       </ScrollView>
     </KeyboardAvoidingView>
   );

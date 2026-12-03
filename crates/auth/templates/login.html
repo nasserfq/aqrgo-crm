@@ -41,7 +41,7 @@
     <form method="post" action="/login/verify" class="stack">
       <input type="hidden" name="email" value="{{ email }}">
       <label class="field"><span>رمز الدخول</span>
-        <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="12" required autofocus class="code-input" dir="ltr" placeholder="••••••">
+        <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="16" required autofocus class="code-input" dir="ltr" placeholder="••••••">
       </label>
       <button class="btn primary" type="submit">دخول</button>
     </form>

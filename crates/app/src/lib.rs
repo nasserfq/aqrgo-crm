@@ -203,11 +203,49 @@ async fn extract_listings(
     }
 }
 
+/// Adds baseline security headers to every HTTP response.
+async fn security_headers(
+    req: axum::extract::Request,
+    next: middleware::Next,
+) -> axum::response::Response {
+    let mut res = next.run(req).await;
+    let h = res.headers_mut();
+    h.insert(
+        header::X_FRAME_OPTIONS,
+        header::HeaderValue::from_static("DENY"),
+    );
+    h.entry(header::X_CONTENT_TYPE_OPTIONS)
+        .or_insert_with(|| header::HeaderValue::from_static("nosniff"));
+    h.insert(
+        header::REFERRER_POLICY,
+        header::HeaderValue::from_static("strict-origin-when-cross-origin"),
+    );
+    h.entry(header::CONTENT_SECURITY_POLICY).or_insert_with(|| {
+        header::HeaderValue::from_static(
+            "frame-ancestors 'none'; object-src 'none'; base-uri 'self'",
+        )
+    });
+    res
+}
+
+/// Prevents browsers and intermediate proxies from caching authenticated pages.
+async fn no_store(
+    req: axum::extract::Request,
+    next: middleware::Next,
+) -> axum::response::Response {
+    let mut res = next.run(req).await;
+    res.headers_mut()
+        .entry(header::CACHE_CONTROL)
+        .or_insert_with(|| header::HeaderValue::from_static("private, no-store"));
+    res
+}
+
 /// The full HTTP app.
 pub fn router(m: &Modules) -> Router {
     let protected = listings::web::router(m.listings.clone())
         .merge(auth::web::account_router(m.auth_web.clone()))
         .merge(sites::web::settings_router(m.sites.clone()))
+        .layer(middleware::from_fn(no_store))
         .layer(middleware::from_fn_with_state(
             m.auth_web.clone(),
             auth::web::require_user,
@@ -279,6 +317,7 @@ pub fn router(m: &Modules) -> Router {
         m.sites.clone(),
         sites::web::subdomain,
     ))
+    .layer(middleware::from_fn(security_headers))
     .layer(tower_http::trace::TraceLayer::new_for_http())
     // Sentry: one hub per request (so breadcrumbs don't mix between users)
     // and the request's method and route on each error (headers and query strings are scrubbed).

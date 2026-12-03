@@ -5,7 +5,7 @@
 <section class="page-head no-print">
   <div>
     <h1>جدول العروض</h1>
-    <p class="muted count">العروض: <b data-count="{{ listings.len() }}">{{ listings.len() }}</b>{% if filtered %} مطابق للبحث{% endif %}</p>
+    <p id="listings-count" class="muted count">العروض: <b data-count="{{ listings.len() }}">{{ listings.len() }}</b>{% if filtered %} مطابق للبحث{% endif %}</p>
   </div>
   <a class="btn primary big" href="/listings/new">＋ إضافة عرض</a>
 </section>
@@ -27,7 +27,7 @@
     </select>
   </form>
   <div class="actions">
-    <a class="btn" href="/export.csv" onclick="this.href='/export.csv?'+new URLSearchParams(new FormData(document.getElementById('filters')))">
+    <a id="export-csv" class="btn" href="/export.csv">
       <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M10 3v10m0 0-4-4m4 4 4-4M4 16h12" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>تصدير Excel</a>
     <button class="btn" type="button" onclick="window.print()">
       <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M6 8V3h8v5M6 14H3V8h14v6h-3M6 11h8v6H6z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>طباعة</button>
@@ -51,4 +51,41 @@
   </div>
 </div>
 <p class="hint table-tip no-print">اضغط أي صف لفتحه وتعديله.</p>
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  var filters = document.getElementById('filters');
+  var exportLink = document.getElementById('export-csv');
+  var countEl = document.getElementById('listings-count');
+  var rowsEl = document.getElementById('rows');
+  function syncExport() {
+    if (!filters || !exportLink) return;
+    var qs = new URLSearchParams(new FormData(filters)).toString();
+    exportLink.href = qs ? '/export.csv?' + qs : '/export.csv';
+  }
+  function syncCount() {
+    if (!countEl || !rowsEl) return;
+    var total = rowsEl.querySelectorAll('tr:not(.empty)').length;
+    var q = (document.getElementById('q') || {}).value || '';
+    var st = (document.getElementById('status') || {}).value || '';
+    var filtered = q.trim().length > 0 || st.length > 0;
+    var b = document.createElement('b');
+    b.textContent = String(total);
+    countEl.replaceChildren(
+      document.createTextNode('العروض: '),
+      b,
+      document.createTextNode(filtered ? ' مطابق للبحث' : '')
+    );
+  }
+  if (filters) {
+    filters.addEventListener('input', syncExport);
+    filters.addEventListener('change', syncExport);
+    syncExport();
+  }
+  document.addEventListener('htmx:afterSwap', function (ev) {
+    if (ev.target === rowsEl) syncCount();
+  });
+})();
+</script>
 {% endblock %}

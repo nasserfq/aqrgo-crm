@@ -62,6 +62,7 @@ export class ApiError extends Error {
 
 const OFFLINE = 'تعذر الاتصال بالخادم، تحقق من الإنترنت';
 const UNKNOWN = 'حدث خطأ، حاول مرة أخرى';
+const REQUEST_TIMEOUT_MS = 15_000;
 
 type Options = {
   baseUrl: string;
@@ -71,74 +72,112 @@ type Options = {
   onUnauthorized?: () => void;
 };
 
+type RequestConfig = {
+  auth?: boolean;
+  clearOn401?: boolean;
+};
+
 export function createApi(opts: Options) {
   const base = opts.baseUrl.replace(/\/+$/, '');
   const doFetch = opts.fetch ?? ((url, init) => fetch(url, init));
 
-  async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  async function request<T>(
+    method: string,
+    path: string,
+    body?: unknown,
+    cfg: RequestConfig = {},
+  ): Promise<T> {
+    const useAuth = cfg.auth ?? true;
+    const clearOn401 = cfg.clearOn401 ?? useAuth;
     const headers: Record<string, string> = { Accept: 'application/json' };
-    const token = opts.getToken();
+    const token = useAuth ? opts.getToken() : null;
     if (token) headers.Authorization = `Bearer ${token}`;
     if (body !== undefined) headers['Content-Type'] = 'application/json';
 
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS) : null;
     let res: Response;
     try {
       res = await doFetch(base + path, {
         method,
         headers,
         body: body === undefined ? undefined : JSON.stringify(body),
+        ...(controller ? { signal: controller.signal } : {}),
       });
     } catch {
       throw new ApiError(0, OFFLINE);
+    } finally {
+      if (timer) clearTimeout(timer);
     }
 
     const text = await res.text();
     let data: unknown = undefined;
+    let invalidJson = false;
     if (text) {
       try {
         data = JSON.parse(text);
       } catch {
-        data = undefined;
+        invalidJson = true;
       }
     }
     if (!res.ok) {
-      if (res.status === 401 && token) opts.onUnauthorized?.();
+      if (res.status === 401 && token && clearOn401) opts.onUnauthorized?.();
       const message =
         data && typeof data === 'object' && 'error' in data && typeof data.error === 'string'
           ? data.error
           : UNKNOWN;
       throw new ApiError(res.status, message);
     }
+    if (invalidJson) {
+      throw new ApiError(res.status, UNKNOWN);
+    }
     return data as T;
   }
 
   return {
-    requestCode: (email: string) => request<void>('POST', '/api/v1/auth/code', { email }),
+    requestCode: (email: string) =>
+      request<void>('POST', '/api/v1/auth/code', { email }, { auth: false }),
     /**
      * Signs in with the emailed code. With `appleIdentityToken` (Apple hid the
      * user's email), it also ties that Apple ID to this account.
      */
     verifyCode: (email: string, code: string, appleIdentityToken?: string) =>
-      request<{ token: string; user: User }>('POST', '/api/v1/auth/verify', {
-        email,
-        code,
-        ...(appleIdentityToken ? { apple_identity_token: appleIdentityToken } : {}),
-      }),
-    logout: () => request<void>('POST', '/api/v1/auth/logout'),
+      request<{ token: string; user: User }>(
+        'POST',
+        '/api/v1/auth/verify',
+        {
+          email,
+          code,
+          ...(appleIdentityToken ? { apple_identity_token: appleIdentityToken } : {}),
+        },
+        { auth: false },
+      ),
+    logout: () => request<void>('POST', '/api/v1/auth/logout', undefined, { clearOn401: false }),
     me: () => request<User>('GET', '/api/v1/me'),
     /** Which sign-in buttons to show. */
-    authOptions: () => request<{ google: boolean }>('GET', '/api/v1/auth/options'),
+    authOptions: () => request<{ google: boolean }>('GET', '/api/v1/auth/options', undefined, { auth: false }),
     /** Finishes Google sign-in: the one-time code from aqrgo://auth plus the app's verifier. */
     googleSignIn: (code: string, verifier: string) =>
-      request<{ token: string; user: User }>('POST', '/api/v1/auth/google', { code, verifier }),
+      request<{ token: string; user: User }>('POST', '/api/v1/auth/google', { code, verifier }, { auth: false }),
     appleSignIn: (identityToken: string, name: string) =>
-      request<{ token: string; user: User }>('POST', '/api/v1/auth/apple', {
-        identity_token: identityToken,
-        name,
-      }),
+      request<{ token: string; user: User }>(
+        'POST',
+        '/api/v1/auth/apple',
+        {
+          identity_token: identityToken,
+          name,
+        },
+        { auth: false },
+      ),
     /** Makes Sign in with Apple open the signed-in account (even with a hidden email). */
     linkApple: (identityToken: string) =>
-      request<{ linked: boolean }>('POST', '/api/v1/auth/apple/link', { identity_token: identityToken }),
+      request<{ linked: boolean }>(
+        'POST',
+        '/api/v1/auth/apple/link',
+        { identity_token: identityToken },
+        // A 401 here means Apple's identity JWT failed verification, not that our session expired.
+        { clearOn401: false },
+      ),
     /** Deletes the account and everything in it. */
     deleteAccount: () => request<void>('DELETE', '/api/v1/me'),
 

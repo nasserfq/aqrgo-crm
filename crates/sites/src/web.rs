@@ -1,7 +1,7 @@
 //! Pages for the sites module: the owner's settings form (behind sign-in),
 //! and the public site at `/s/<slug>` and at `<slug>.<base domain>`.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 
 use askama::Template;
 use axum::{
@@ -128,6 +128,33 @@ impl SitePage {
     fn initials(&self) -> String {
         self.site.company_name.chars().take(1).collect()
     }
+
+    fn wa_listing_url(&self, base_wa: &str, p: &PublicListing) -> String {
+        let mut parts = Vec::new();
+        if !p.offer_type.is_empty() {
+            parts.push(p.offer_type.as_str());
+        }
+        if !p.location.is_empty() {
+            parts.push(p.location.as_str());
+        }
+        if !p.price.is_empty() {
+            parts.push(p.price.as_str());
+        }
+        if parts.is_empty() {
+            return base_wa.to_string();
+        }
+        let msg = format!("السلام عليكم، أستفسر عن العرض: {}", parts.join(" - "));
+        let encoded: String = msg
+            .bytes()
+            .map(|b| match b {
+                b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                    (b as char).to_string()
+                }
+                _ => format!("%{b:02X}"),
+            })
+            .collect();
+        format!("{base_wa}?text={encoded}")
+    }
 }
 
 async fn to_site_address(State(s): State<SitesWeb>, Path(slug): Path<String>) -> Response {
@@ -185,6 +212,7 @@ struct SettingsPage {
     nav: Nav,
     input: SiteInput,
     exists: bool,
+    is_published: bool,
     has_logo: bool,
     choices: Vec<ListingChoice>,
     site_url: String,
@@ -207,7 +235,7 @@ impl SettingsPage {
         error: Option<String>,
         saved: bool,
     ) -> Result<Self, SitesError> {
-        let hidden = input.hidden_listings.clone();
+        let hidden: HashSet<i64> = input.hidden_listings.iter().copied().collect();
         let choices = s
             .service
             .available_listings(user.id)
@@ -230,6 +258,7 @@ impl SettingsPage {
             site_url: s.site_url(&slug),
             base_domain: s.base_domain.clone(),
             exists: site.is_some(),
+            is_published: site.is_some_and(|x| x.published),
             has_logo: site.is_some_and(|x| x.has_logo),
             user,
             input,

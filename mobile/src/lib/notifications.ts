@@ -4,13 +4,18 @@ import Constants from 'expo-constants';
 import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
 import { router } from 'expo-router';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { Platform } from 'react-native';
 
 import type { Api } from './api';
 import * as storage from './storage';
 
 const PUSH_KEY = 'aqrgo.push';
+
+/** Removes the cached Expo push token from device storage. */
+export async function clearPushToken(): Promise<void> {
+  await storage.deleteItem(PUSH_KEY).catch(() => {});
+}
 
 /** Registers this phone for new-lead notifications. Quietly does nothing when
  * the person says no, on a simulator, or before the app is linked to EAS. */
@@ -45,14 +50,17 @@ export async function unregisterFromPush(api: Api): Promise<void> {
   await storage.deleteItem(PUSH_KEY).catch(() => {});
 }
 
-/** Tapping a "new lead" notification opens that row. */
+/** Tapping a "new lead" notification opens that row once (never replays across sign-out). */
 export function useOpenTappedNotification(signedIn: boolean) {
   const response = Notifications.useLastNotificationResponse();
+  const handled = useRef<unknown>(null);
   useEffect(() => {
-    if (!signedIn || !response) return;
+    if (!signedIn || !response || handled.current === response) return;
+    handled.current = response;
     const id = response.notification?.request?.content?.data?.listing_id;
     if (typeof id === 'number') {
       router.push({ pathname: '/listings/[id]', params: { id: String(id) } });
+      Notifications.clearLastNotificationResponseAsync?.().catch(() => {});
     }
   }, [response, signedIn]);
 }

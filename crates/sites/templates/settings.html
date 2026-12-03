@@ -8,16 +8,16 @@
       <span class="eyebrow">صفحة مكتبك على الإنترنت</span>
       <h1>موقعي</h1>
     </div>
-    {% if exists && input.published %}
+    {% if exists && is_published %}
     <a class="btn" href="{{ site_url }}" target="_blank" rel="noopener">عرض الموقع ↗</a>
     {% endif %}
   </div>
   <p class="muted lede-sm">صفحة تعريفية لمكتبك يراها عملاؤك: خدماتك، رخصة فال، أزرار الاتصال وواتساب، وعروضك المتاحة من جدولك تظهر فيها تلقائياً.</p>
 
   {% if exists %}
-  <div class="site-status {% if input.published %}live{% else %}draft{% endif %}">
+  <div class="site-status {% if is_published %}live{% else %}draft{% endif %}">
     <span class="dot" aria-hidden="true"></span>
-    {% if input.published %}
+    {% if is_published %}
     <div><b>موقعك منشور</b><a href="{{ site_url }}" target="_blank" rel="noopener" dir="ltr">{{ site_url }}</a></div>
     <button class="btn small" type="button" data-copy="{{ site_url }}">نسخ الرابط</button>
     {% else %}
@@ -26,7 +26,7 @@
   </div>
   {% endif %}
   {% if saved %}
-  <p class="ok" role="status">✓ تم الحفظ.{% if input.published %} موقعك منشور على <a href="{{ site_url }}" target="_blank" rel="noopener" dir="ltr">{{ site_url }}</a>{% else %} الموقع غير منشور بعد.{% endif %}</p>
+  <p class="ok" role="status">✓ تم الحفظ.{% if is_published %} موقعك منشور على <a href="{{ site_url }}" target="_blank" rel="noopener" dir="ltr">{{ site_url }}</a>{% else %} الموقع غير منشور بعد.{% endif %}</p>
   {% endif %}
   {% if let Some(err) = error %}<p class="error" role="alert">{{ err }}</p>{% endif %}
 

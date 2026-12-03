@@ -1,6 +1,6 @@
 // Sign in: Google, Apple (on iPhone), or email then the 6-digit code from the
 // email (same as the web).
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import * as AppleAuthentication from 'expo-apple-authentication';
 import { Image, KeyboardAvoidingView, Platform, ScrollView, useColorScheme, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -30,6 +30,7 @@ export default function Login() {
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [google, setGoogle] = useState(false);
   const [apple, setApple] = useState(false);
@@ -40,6 +41,8 @@ export default function Login() {
   }, [api]);
 
   const run = async (fn: () => Promise<void>) => {
+    if (busyRef.current) return;
+    busyRef.current = true;
     setBusy(true);
     setError(null);
     try {
@@ -47,16 +50,19 @@ export default function Login() {
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'حدث خطأ، حاول مرة أخرى');
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   };
 
-  const sendCode = () =>
-    run(async () => {
+  const sendCode = () => {
+    if (!email.trim()) return;
+    return run(async () => {
       await api.requestCode(email.trim());
       setCode('');
       setStep('code');
     });
+  };
 
   const withProvider = (start: () => Promise<SignedIn>) =>
     run(async () => {
@@ -76,11 +82,14 @@ export default function Login() {
       }
     });
 
-  const verify = () =>
-    run(async () => {
-      const { token, user } = await api.verifyCode(email.trim(), code, hiddenApple?.identityToken);
+  const verify = () => {
+    const cleanCode = code.trim();
+    if (cleanCode.length < 6) return;
+    return run(async () => {
+      const { token, user } = await api.verifyCode(email.trim(), cleanCode, hiddenApple?.identityToken);
       await signIn(token, user);
     });
+  };
 
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: c.bg }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -113,6 +122,7 @@ export default function Login() {
               textContentType="emailAddress"
               returnKeyType="send"
               onSubmitEditing={sendCode}
+              style={{ writingDirection: 'ltr', textAlign: 'right' }}
             />
             <Button testID="join-send-code" label="أرسل رمز التأكيد" onPress={sendCode} busy={busy} disabled={!email.trim()} />
             <Button
@@ -122,22 +132,34 @@ export default function Login() {
               onPress={() => run(() => signIn(hiddenApple.token, hiddenApple.user))}
               disabled={busy}
             />
+            <Button
+              testID="join-cancel"
+              kind="outline"
+              label="رجوع لخيارات الدخول"
+              onPress={() => {
+                setHiddenApple(null);
+                setError(null);
+              }}
+              disabled={busy}
+            />
           </View>
         ) : step === 'email' ? (
           <View style={{ gap: 16 }}>
             {apple ? (
-              <AppleAuthentication.AppleAuthenticationButton
-                testID="apple"
-                buttonType={AppleAuthentication.AppleAuthenticationButtonType.SIGN_IN}
-                buttonStyle={
-                  scheme === 'dark'
-                    ? AppleAuthentication.AppleAuthenticationButtonStyle.WHITE
-                    : AppleAuthentication.AppleAuthenticationButtonStyle.BLACK
-                }
-                cornerRadius={radius}
-                style={{ height: 52 }}
-                onPress={withApple}
-              />
+              <View pointerEvents={busy ? 'none' : 'auto'} style={{ opacity: busy ? 0.55 : 1 }}>
+                <AppleAuthentication.AppleAuthenticationButton
+                  testID="apple"
+                  buttonType={AppleAuthentication.AppleAuthenticationButtonType.SIGN_IN}
+                  buttonStyle={
+                    scheme === 'dark'
+                      ? AppleAuthentication.AppleAuthenticationButtonStyle.WHITE
+                      : AppleAuthentication.AppleAuthenticationButtonStyle.BLACK
+                  }
+                  cornerRadius={radius}
+                  style={{ height: 52 }}
+                  onPress={withApple}
+                />
+              </View>
             ) : null}
             {google ? (
               <Button
@@ -161,6 +183,7 @@ export default function Login() {
               textContentType="emailAddress"
               returnKeyType="send"
               onSubmitEditing={sendCode}
+              style={{ writingDirection: 'ltr', textAlign: 'right' }}
             />
             <Button testID="send-code" label="أرسل رمز الدخول" onPress={sendCode} busy={busy} disabled={!email.trim()} />
           </View>
@@ -184,11 +207,20 @@ export default function Login() {
                 fontSize: 26,
                 letterSpacing: code.length > 6 ? 2 : 10,
                 textAlign: 'center',
+                writingDirection: 'ltr',
                 fontFamily: fonts.display,
               }}
             />
-            <Button testID="verify" label="دخول" onPress={verify} busy={busy} disabled={code.length < 6} />
-            <Button label="تغيير البريد" kind="outline" onPress={() => setStep('email')} />
+            <Button testID="verify" label="دخول" onPress={verify} busy={busy} disabled={code.trim().length < 6} />
+            <Button
+              label="تغيير البريد"
+              kind="outline"
+              disabled={busy}
+              onPress={() => {
+                setStep('email');
+                setError(null);
+              }}
+            />
           </View>
         )}
       </ScrollView>

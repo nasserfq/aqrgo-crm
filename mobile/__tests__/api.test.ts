@@ -124,6 +124,26 @@ describe('api client', () => {
     expect(onUnauthorized).toHaveBeenCalled();
   });
 
+  it('does not log the user out when linking Apple fails with 401 and skips bearer on public auth', async () => {
+    const { fn, calls } = fakeFetch([
+      { status: 204 },
+      { status: 401, body: { error: 'تعذر ربط Apple، حاول مرة أخرى' } },
+    ]);
+    const onUnauthorized = jest.fn();
+    const api = createApi({
+      baseUrl: 'https://aqrgo.com',
+      getToken: () => 'live-session',
+      fetch: fn,
+      onUnauthorized,
+    });
+
+    await api.requestCode('n@x.com');
+    expect((calls[0].init.headers as Record<string, string>).Authorization).toBeUndefined();
+
+    await expect(api.linkApple('bad.apple.jwt')).rejects.toThrow('تعذر ربط Apple');
+    expect(onUnauthorized).not.toHaveBeenCalled();
+  });
+
   it('gives an Arabic message when the network is down', async () => {
     const fn = jest.fn(async () => {
       throw new TypeError('Network request failed');

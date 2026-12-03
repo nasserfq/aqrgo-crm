@@ -11,19 +11,37 @@ import { useColors } from '../../lib/theme';
 export default function EditListing() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const listingId = Number(id);
+  const validId = Number.isInteger(listingId) && listingId > 0;
   const { api } = useSession();
   const c = useColors();
   const qc = useQueryClient();
 
-  const listing = useQuery({ queryKey: ['listing', listingId], queryFn: () => api.getListing(listingId) });
+  const goBack = () => {
+    if (router.canGoBack()) router.back();
+    else router.replace('/');
+  };
+
   const done = async () => {
+    goBack();
     await qc.invalidateQueries({ queryKey: ['listings'] });
     qc.removeQueries({ queryKey: ['listing', listingId] });
-    router.back();
   };
   const save = useMutation({ mutationFn: (input: ListingInput) => api.updateListing(listingId, input), onSuccess: done });
   const remove = useMutation({ mutationFn: () => api.deleteListing(listingId), onSuccess: done });
 
+  const listing = useQuery({
+    queryKey: ['listing', listingId],
+    queryFn: () => api.getListing(listingId),
+    enabled: validId && !remove.isSuccess,
+  });
+
+  if (!validId) {
+    return (
+      <View style={{ padding: 16 }}>
+        <Note>السجل غير موجود</Note>
+      </View>
+    );
+  }
   if (listing.error) {
     return (
       <View style={{ padding: 16 }}>
@@ -36,15 +54,24 @@ export default function EditListing() {
   const l = listing.data;
   return (
     <ListingForm
+      key={l.id}
       initial={toInput(l)}
       dateHint={`${l.date_hijri} · ${l.date_gregorian}`}
       busy={save.isPending || remove.isPending}
       error={(save.error ?? remove.error)?.message}
-      onSave={(input) => save.mutate(input)}
+      onSave={(input) => {
+        if (!save.isPending && !remove.isPending) save.mutate(input);
+      }}
       onDelete={() =>
         Alert.alert('حذف هذا العرض نهائياً؟', 'يُحذف من جدولك ومن موقعك.', [
           { text: 'إلغاء', style: 'cancel' },
-          { text: 'حذف', style: 'destructive', onPress: () => remove.mutate() },
+          {
+            text: 'حذف',
+            style: 'destructive',
+            onPress: () => {
+              if (!remove.isPending) remove.mutate();
+            },
+          },
         ])
       }
     />

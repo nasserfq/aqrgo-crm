@@ -797,7 +797,7 @@
       if (priceMatch) price = priceMatch[1].trim();
     }
 
-    const phoneMatch = clean.match(/(05[0-9]{8})/);
+    const phoneMatch = clean.match(/([0٠][5٥][0-9٠-٩]{8})/);
     const contactMatch = clean.match(/(?:للتواصل|تواصل|أبو|ابو|مكتب)\s*([\u0600-\u06FF]+(?:\s+[\u0600-\u06FF]+)?)/);
     let contact = "بدون رقم مرفق";
     if (phoneMatch && contactMatch) {
@@ -864,7 +864,10 @@
     const contactEl = document.getElementById("outContact");
     const parts = fields.contact.split("·");
     if (parts.length === 2) {
-      contactEl.innerHTML = `${parts[0].trim()} · <bdi dir="ltr">${parts[1].trim()}</bdi>`;
+      const bdi = document.createElement("bdi");
+      bdi.dir = "ltr";
+      bdi.textContent = parts[1].trim();
+      contactEl.replaceChildren(document.createTextNode(`${parts[0].trim()} · `), bdi);
     } else {
       contactEl.textContent = fields.contact;
     }
@@ -1024,7 +1027,7 @@
     document.body.appendChild(a);
     a.click();
     a.remove();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
     showLedgerNotice(`تم تصدير ${rows.length} عروض بصيغة CSV متوافقة مع Excel.`);
   });
 
@@ -1194,7 +1197,7 @@
         syncBusy = false;
       };
 
-      if (prefersReducedMotion()) {
+      if (prefersReducedMotion() || typeof malqaOfficeCard.animate !== "function") {
         finishHide();
       } else {
         const anim = malqaOfficeCard.animate(
@@ -1205,6 +1208,7 @@
           { duration: 220, easing: EASE_OUT }
         );
         anim.onfinish = finishHide;
+        anim.oncancel = finishHide;
       }
     } else {
       flashSyncBadge("نُشر تلقائياً");
@@ -1212,7 +1216,7 @@
       malqaOfficeCard.hidden = false;
       officeCards.classList.remove("is-single");
 
-      if (!prefersReducedMotion()) {
+      if (!prefersReducedMotion() && typeof malqaOfficeCard.animate === "function") {
         const narjisLast = narjisOfficeCard.getBoundingClientRect();
         const dx = narjisFirst.left - narjisLast.left;
         const dy = narjisFirst.top - narjisLast.top;
@@ -1226,7 +1230,9 @@
           [{ opacity: 0, transform: "scale(0.95) translateY(8px)" }, { opacity: 1, transform: "scale(1) translateY(0)" }],
           { duration: 300, easing: EASE_OUT }
         );
-        enterAnim.onfinish = () => { syncBusy = false; };
+        const doneEnter = () => { syncBusy = false; };
+        enterAnim.onfinish = doneEnter;
+        enterAnim.oncancel = doneEnter;
       } else {
         syncBusy = false;
       }

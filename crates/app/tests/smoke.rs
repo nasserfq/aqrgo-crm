@@ -524,6 +524,20 @@ async fn signed_in_forms_and_logout_refuse_cross_site_posts() {
     let (status, ..) = call(&app, get("/account", Some(&session))).await;
     assert_eq!(status, StatusCode::OK);
 
+    // Authenticated pages carry baseline security headers and are never cached.
+    let res = app
+        .clone()
+        .oneshot(get("/account", Some(&session)))
+        .await
+        .unwrap();
+    assert_eq!(res.headers()[header::X_FRAME_OPTIONS], "DENY");
+    assert_eq!(res.headers()[header::X_CONTENT_TYPE_OPTIONS], "nosniff");
+    assert_eq!(
+        res.headers()[header::REFERRER_POLICY],
+        "strict-origin-when-cross-origin"
+    );
+    assert_eq!(res.headers()[header::CACHE_CONTROL], "private, no-store");
+
     // Telegram's webhook is a server-to-server post and is not affected.
     let req = with_header(
         Request::post("/telegram/webhook")

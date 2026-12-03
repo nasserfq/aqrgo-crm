@@ -46,14 +46,14 @@ function Screens() {
     if (user) registerForPush(api).catch(() => {});
   }, [user, api]);
   useOpenTappedNotification(!!user && ready);
-  const [fontsLoaded] = useFonts({
+  const [fontsLoaded, fontError] = useFonts({
     IBMPlexSansArabic_400Regular,
     IBMPlexSansArabic_500Medium,
     IBMPlexSansArabic_700Bold,
     Alexandria_800ExtraBold,
   });
 
-  const loaded = ready && fontsLoaded;
+  const loaded = ready && (fontsLoaded || Boolean(fontError));
   useEffect(() => {
     if (loaded) SplashScreen.hideAsync().catch(() => {});
   }, [loaded]);

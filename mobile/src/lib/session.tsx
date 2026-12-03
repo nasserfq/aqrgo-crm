@@ -2,10 +2,10 @@
 // and gives every screen an API client that sends it.
 import Constants from 'expo-constants';
 import * as storage from './storage';
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { createApi, type Api, type User } from './api';
-import { unregisterFromPush } from './notifications';
+import { clearPushToken, unregisterFromPush } from './notifications';
 
 const TOKEN_KEY = 'aqrgo.token';
 const USER_KEY = 'aqrgo.user';
@@ -30,14 +30,15 @@ export function SessionProvider({ children, api: injected }: { children: ReactNo
   const [user, setUser] = useState<User | null>(null);
   const [ready, setReady] = useState(false);
 
-  const clear = async () => {
+  const clear = useCallback(async () => {
     token.current = null;
     setUser(null);
     await Promise.all([
       storage.deleteItem(TOKEN_KEY),
       storage.deleteItem(USER_KEY),
+      clearPushToken(),
     ]).catch(() => {});
-  };
+  }, []);
 
   const api = useMemo(
     () =>
@@ -47,7 +48,7 @@ export function SessionProvider({ children, api: injected }: { children: ReactNo
         getToken: () => token.current,
         onUnauthorized: () => void clear(),
       }),
-    [injected],
+    [injected, clear],
   );
 
   useEffect(() => {
@@ -58,34 +59,54 @@ export function SessionProvider({ children, api: injected }: { children: ReactNo
           storage.getItem(USER_KEY),
         ]);
         if (t && u) {
-          token.current = t;
-          setUser(JSON.parse(u));
+          const parsed = JSON.parse(u) as User;
+          if (parsed && typeof parsed.id === 'number' && typeof parsed.email === 'string') {
+            token.current = t;
+            setUser(parsed);
+          } else {
+            await clear();
+          }
         }
       } catch {
-        // Unreadable storage: start signed out.
+        // Unreadable/corrupted storage: clear stale keys and start signed out.
+        await clear();
       } finally {
         setReady(true);
       }
     })();
-  }, []);
+  }, [clear]);
 
-  const value: Session = {
-    ready,
-    user,
-    api,
-    signIn: async (t, u) => {
-      token.current = t;
+  const signIn = useCallback(async (t: string, u: User) => {
+    try {
       await storage.setItem(TOKEN_KEY, t);
       await storage.setItem(USER_KEY, JSON.stringify(u));
-      setUser(u);
-    },
-    signOut: async () => {
-      await unregisterFromPush(api);
-      await api.logout().catch(() => {});
-      await clear();
-    },
-    forget: clear,
-  };
+    } catch (e) {
+      await Promise.all([
+        storage.deleteItem(TOKEN_KEY),
+        storage.deleteItem(USER_KEY),
+      ]).catch(() => {});
+      throw e;
+    }
+    token.current = t;
+    setUser(u);
+  }, []);
+
+  const signOut = useCallback(async () => {
+    await Promise.allSettled([unregisterFromPush(api), api.logout()]);
+    await clear();
+  }, [api, clear]);
+
+  const value: Session = useMemo(
+    () => ({
+      ready,
+      user,
+      api,
+      signIn,
+      signOut,
+      forget: clear,
+    }),
+    [ready, user, api, signIn, signOut, clear],
+  );
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }

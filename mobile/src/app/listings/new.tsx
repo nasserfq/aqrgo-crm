@@ -29,7 +29,8 @@ export default function NewListing() {
     mutationFn: (input: ListingInput) => api.createListing(input),
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: ['listings'] });
-      router.back();
+      if (router.canGoBack()) router.back();
+      else router.replace('/');
     },
   });
 

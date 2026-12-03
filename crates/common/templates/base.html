@@ -35,17 +35,36 @@
   });
   // Copy buttons: data-copy holds the text.
   document.addEventListener('click', function (ev) {
+    if (!(ev.target instanceof Element)) return;
     var b = ev.target.closest('[data-copy]');
     if (!b || !navigator.clipboard) return;
     navigator.clipboard.writeText(b.dataset.copy).then(function () {
-      var t = b.textContent; b.textContent = '✓ تم النسخ';
-      setTimeout(function () { b.textContent = t; }, 1600);
-    });
+      if (!b.dataset.copyLabel) b.dataset.copyLabel = b.textContent;
+      b.textContent = '✓ تم النسخ';
+      clearTimeout(b._copyTimer);
+      b._copyTimer = setTimeout(function () { b.textContent = b.dataset.copyLabel; }, 1600);
+    }).catch(function () {});
   });
-  // Show that a submit is in progress.
+  // Show that a submit is in progress and block double-submits.
   document.addEventListener('submit', function (ev) {
-    var b = ev.target.querySelector('button[type=submit], button:not([type])');
-    if (b && !ev.defaultPrevented) b.classList.add('is-busy');
+    var form = ev.target;
+    if (!(form instanceof HTMLFormElement) || ev.defaultPrevented) return;
+    if (form.dataset.submitting === '1') {
+      ev.preventDefault();
+      return;
+    }
+    form.dataset.submitting = '1';
+    var b = form.querySelector('button[type=submit], button:not([type])');
+    if (b) b.classList.add('is-busy');
+  });
+  // Reset busy state when restoring a page from browser back-forward cache.
+  window.addEventListener('pageshow', function () {
+    document.querySelectorAll('form[data-submitting]').forEach(function (f) {
+      delete f.dataset.submitting;
+    });
+    document.querySelectorAll('.is-busy').forEach(function (b) {
+      b.classList.remove('is-busy');
+    });
   });
 })();
 </script>
