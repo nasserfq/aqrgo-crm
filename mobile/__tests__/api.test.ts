@@ -192,4 +192,42 @@ describe('api client: sign-in options, account and AI', () => {
     expect(calls[0].url).toBe('https://aqrgo.com/api/v1/listings/extract');
     expect(JSON.parse(calls[0].init.body as string)).toEqual({ text: 'للبيع أرض في الملقا' });
   });
+
+  describe('timeouts', () => {
+    // A fetch that only settles when its request is aborted.
+    const hangingFetch = jest.fn(
+      (_url: string, init: RequestInit) =>
+        new Promise<Response>((_, reject) => {
+          init.signal?.addEventListener('abort', () => reject(new Error('aborted')));
+        }),
+    );
+    beforeEach(() => jest.useFakeTimers());
+    afterEach(() => jest.useRealTimers());
+
+    it('waits long enough for the AI to read a pasted lead', async () => {
+      const api = createApi({ baseUrl: 'https://aqrgo.com', getToken: () => 't', fetch: hangingFetch });
+      let settled = false;
+      const outcome = api.extractListings('أرض للبيع').catch((e: ApiError) => e);
+      void outcome.then(() => {
+        settled = true;
+      });
+      jest.advanceTimersByTime(60_000);
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(settled).toBe(false);
+      jest.advanceTimersByTime(30_000);
+      const e = (await outcome) as ApiError;
+      expect(e).toBeInstanceOf(ApiError);
+      // When it does give up, it doesn't claim the internet is down.
+      expect(e.message).not.toContain('الإنترنت');
+    });
+
+    it('still times out ordinary requests after 15s', async () => {
+      const api = createApi({ baseUrl: 'https://aqrgo.com', getToken: () => 't', fetch: hangingFetch });
+      const outcome = api.me().catch((e: ApiError) => e);
+      jest.advanceTimersByTime(15_000);
+      const e = (await outcome) as ApiError;
+      expect(e.status).toBe(0);
+    });
+  });
 });

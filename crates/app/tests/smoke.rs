@@ -185,7 +185,8 @@ async fn telegram_webhook_rejects_wrong_secret() {
 async fn telegram_webhook_deduplicates_retried_updates() {
     let pool = testkit::fresh_pool().await;
     app::migrate(&pool).await.unwrap();
-    let hook = telegram::webhook::router(jobs::Jobs::new(pool.clone()), pool.clone(), "secret".into());
+    let hook =
+        telegram::webhook::router(jobs::Jobs::new(pool.clone()), pool.clone(), "secret".into());
     for _ in 0..2 {
         let req = Request::post("/telegram/webhook")
             .header("x-telegram-bot-api-secret-token", "secret")
@@ -200,6 +201,31 @@ async fn telegram_webhook_deduplicates_retried_updates() {
             .await
             .unwrap();
     assert_eq!(queued, 1, "retried update_id is queued only once");
+}
+
+#[tokio::test]
+async fn telegram_webhook_accepts_an_update_with_a_nul_character() {
+    // Postgres JSONB can't store \u0000. Before, such an update got 503 on
+    // every redelivery, so Telegram kept resending it.
+    let pool = testkit::fresh_pool().await;
+    app::migrate(&pool).await.unwrap();
+    let hook =
+        telegram::webhook::router(jobs::Jobs::new(pool.clone()), pool.clone(), "secret".into());
+    let req = Request::post("/telegram/webhook")
+        .header("x-telegram-bot-api-secret-token", "secret")
+        .body(Body::from(
+            r#"{"update_id":7,"message":{"text":"\u0000 أرض للبيع"}}"#,
+        ))
+        .unwrap();
+    let (status, _, _, _) = call(&hook, req).await;
+    assert_eq!(status, StatusCode::OK);
+    let text: String = sqlx::query_scalar(
+        "SELECT payload->'message'->>'text' FROM jobs.jobs WHERE kind = 'telegram_update'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(text, " أرض للبيع");
 }
 
 #[tokio::test]

@@ -119,7 +119,8 @@ fn is_dimensions(t: &str) -> bool {
 
 /// «625م», «600م2», «٦٠٠متر», «1,200م».
 fn has_unit_suffix(t: &str) -> bool {
-    let Some(split) = t.find(|c: char| !(is_digit(c) || matches!(c, '.' | '٫' | ',' | '٬'))) else {
+    let Some(split) = t.find(|c: char| !(is_digit(c) || matches!(c, '.' | '٫' | ',' | '٬')))
+    else {
         return false;
     };
     let (num, unit) = t.split_at(split);

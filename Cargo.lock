@@ -1015,6 +1015,7 @@ dependencies = [
  "icu_calendar",
  "serde",
  "sqlx",
+ "tracing",
 ]
 
 [[package]]

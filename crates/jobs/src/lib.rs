@@ -60,8 +60,11 @@ impl Jobs {
         payload: &P,
         max_attempts: i32,
     ) -> Result<i64, sqlx::Error> {
-        let payload =
+        let mut payload =
             serde_json::to_value(payload).map_err(|e| sqlx::Error::Encode(Box::new(e)))?;
+        // Postgres JSONB rejects \u0000. A chat message carrying one would
+        // otherwise fail its webhook on every redelivery, so it is dropped here.
+        strip_nul(&mut payload);
         sqlx::query_scalar(
             "INSERT INTO jobs.jobs (kind, payload, max_attempts) VALUES ($1, $2, $3) RETURNING id",
         )
@@ -90,7 +93,26 @@ impl Jobs {
         Worker {
             jobs: self.clone(),
             handlers: HashMap::new(),
+            kinds: None,
         }
+    }
+}
+
+/// Removes NUL characters from every string and key in `v`.
+fn strip_nul(v: &mut Value) {
+    match v {
+        Value::String(s) if s.contains('\0') => s.retain(|c| c != '\0'),
+        Value::Array(items) => items.iter_mut().for_each(strip_nul),
+        Value::Object(map) => {
+            if map.keys().any(|k| k.contains('\0')) {
+                *map = std::mem::take(map)
+                    .into_iter()
+                    .map(|(k, v)| (k.replace('\0', ""), v))
+                    .collect();
+            }
+            map.values_mut().for_each(strip_nul);
+        }
+        _ => {}
     }
 }
 
@@ -129,6 +151,8 @@ struct Claimed {
 pub struct Worker {
     jobs: Jobs,
     handlers: HashMap<String, Handler>,
+    /// When set, this worker only claims these kinds (see [`Worker::only`]).
+    kinds: Option<Vec<String>>,
 }
 
 /// Seconds to wait before retry number `attempt` (1-based): 10s, 20s, 40s… capped at 1h.
@@ -145,6 +169,14 @@ impl Worker {
     {
         self.handlers
             .insert(kind.to_string(), Arc::new(move |v| Box::pin(f(v))));
+        self
+    }
+
+    /// Restricts this worker to `kinds`, so quick, important jobs (login
+    /// emails) get a worker that slow ones (AI reading a chat message) can
+    /// never occupy.
+    pub fn only(mut self, kinds: &[&str]) -> Self {
+        self.kinds = Some(kinds.iter().map(|k| k.to_string()).collect());
         self
     }
 
@@ -189,9 +221,11 @@ impl Worker {
         let claimed: Option<Claimed> = sqlx::query_as(
             "UPDATE jobs.jobs SET status = 'running', locked_at = now(), attempts = attempts + 1, updated_at = now()
              WHERE id = (SELECT id FROM jobs.jobs WHERE status = 'queued' AND run_at <= now()
+                           AND ($1::text[] IS NULL OR kind = ANY($1))
                          ORDER BY run_at, id FOR UPDATE SKIP LOCKED LIMIT 1)
              RETURNING id, kind, payload, attempts, max_attempts",
         )
+        .bind(&self.kinds)
         .fetch_optional(&self.jobs.pool)
         .await?;
         let Some(job) = claimed else { return Ok(false) };

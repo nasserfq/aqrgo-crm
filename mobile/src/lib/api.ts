@@ -62,7 +62,11 @@ export class ApiError extends Error {
 
 const OFFLINE = 'تعذر الاتصال بالخادم، تحقق من الإنترنت';
 const UNKNOWN = 'حدث خطأ، حاول مرة أخرى';
+const SLOW = 'استغرق الطلب وقتاً طويلاً، حاول مرة أخرى';
 const REQUEST_TIMEOUT_MS = 15_000;
+/** Reading a pasted lead runs the AI and can take over a minute; the server
+ * gives up at 75s (`EXTRACT_TIMEOUT` in crates/app/src/lib.rs), so wait longer. */
+export const EXTRACT_TIMEOUT_MS = 90_000;
 
 type Options = {
   baseUrl: string;
@@ -75,6 +79,7 @@ type Options = {
 type RequestConfig = {
   auth?: boolean;
   clearOn401?: boolean;
+  timeoutMs?: number;
 };
 
 export function createApi(opts: Options) {
@@ -95,7 +100,13 @@ export function createApi(opts: Options) {
     if (body !== undefined) headers['Content-Type'] = 'application/json';
 
     const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-    const timer = controller ? setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS) : null;
+    let timedOut = false;
+    const timer = controller
+      ? setTimeout(() => {
+          timedOut = true;
+          controller.abort();
+        }, cfg.timeoutMs ?? REQUEST_TIMEOUT_MS)
+      : null;
     let res: Response;
     try {
       res = await doFetch(base + path, {
@@ -105,7 +116,8 @@ export function createApi(opts: Options) {
         ...(controller ? { signal: controller.signal } : {}),
       });
     } catch {
-      throw new ApiError(0, OFFLINE);
+      // Our own timeout is not a lost connection; say so.
+      throw new ApiError(0, timedOut ? SLOW : OFFLINE);
     } finally {
       if (timer) clearTimeout(timer);
     }
@@ -200,7 +212,12 @@ export function createApi(opts: Options) {
     meta: () => request<Meta>('GET', '/api/v1/listings/meta'),
     /** Reads a pasted lead with the AI; returns drafts, saves nothing. */
     extractListings: async (text: string) => {
-      const r = await request<{ listings: ListingDraft[] }>('POST', '/api/v1/listings/extract', { text });
+      const r = await request<{ listings: ListingDraft[] }>(
+        'POST',
+        '/api/v1/listings/extract',
+        { text },
+        { timeoutMs: EXTRACT_TIMEOUT_MS },
+      );
       return r.listings;
     },
     getListing: (id: number) => request<Listing>('GET', `/api/v1/listings/${id}`),

@@ -127,7 +127,10 @@ mod link_token_tests {
     #[test]
     fn matches_only_single_line_ascii_link_codes() {
         assert_eq!(link_token("/start ABCD-EF23"), Some("ABCD-EF23"));
-        assert_eq!(link_token("ربط حسابي في AQRGO: ABCD-EF23"), Some("ABCD-EF23"));
+        assert_eq!(
+            link_token("ربط حسابي في AQRGO: ABCD-EF23"),
+            Some("ABCD-EF23")
+        );
         assert_eq!(link_token("ربط ABCD-EF23"), Some("ABCD-EF23"));
         assert_eq!(link_token("ربط مباشر مع المالك"), None);
         assert_eq!(link_token("ربط مباشر مع المالك\nفيلا للبيع"), None);

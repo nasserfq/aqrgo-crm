@@ -23,3 +23,6 @@
 {% else %}
 <tr class="empty"><td colspan="19"><strong>{% if filtered %}لا توجد عروض تطابق بحثك{% else %}لا توجد عروض هنا بعد{% endif %}</strong>{% if filtered %}جرّب كلمة أخرى أو اختر «كل الحالات».<div class="empty-actions"><a class="btn" href="/">مسح البحث</a></div>{% else %}أضف عرضاً من الموقع، أو الصق رسالة الوسيط في بوت تيليجرام.<div class="empty-actions"><a class="btn primary" href="/listings/new">＋ إضافة عرض</a><a class="btn" href="/account">ربط تيليجرام</a></div>{% endif %}</td></tr>
 {% endfor %}
+{% if total > listings.len() as i64 %}
+<tr class="more no-print" data-total="{{ total }}"><td colspan="19">يظهر أحدث {{ listings.len() }} عرض من {{ total }}. ابحث لتضييق النتائج، أو صدّر ملف Excel لرؤيتها كلها.</td></tr>
+{% endif %}

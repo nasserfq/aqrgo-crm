@@ -668,7 +668,9 @@ async fn google_callback(
             .sign_in_verified_email(&user.email, &user.name)
             .await
         {
-            Ok(token) => (jar.add(session_cookie(&s.config, token)), Redirect::to("/")).into_response(),
+            Ok(token) => {
+                (jar.add(session_cookie(&s.config, token)), Redirect::to("/")).into_response()
+            }
             Err(AuthError::NotAllowed) => {
                 (jar, Redirect::to("/login?error=not_allowed")).into_response()
             }

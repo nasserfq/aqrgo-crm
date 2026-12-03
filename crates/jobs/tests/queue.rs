@@ -112,3 +112,51 @@ async fn a_panicking_job_fails_without_killing_the_worker() {
     assert!(worker.run_one().await.unwrap());
     assert_eq!(q.state(good).await.unwrap(), Some(JobState::Done));
 }
+
+#[tokio::test]
+async fn a_reserved_worker_only_takes_its_own_kinds() {
+    let q = queue().await;
+    let slow = q
+        .enqueue("telegram_update", &serde_json::json!({}))
+        .await
+        .unwrap();
+    let mail = q
+        .enqueue("send_email", &serde_json::json!({}))
+        .await
+        .unwrap();
+    let mail_worker = q
+        .worker()
+        .register("send_email", |_| async { Ok(()) })
+        .register("telegram_update", |_| async { Ok(()) })
+        .only(&["send_email"]);
+
+    // The older bot update is skipped; the email goes straight through.
+    assert!(mail_worker.run_one().await.unwrap());
+    assert_eq!(q.state(mail).await.unwrap(), Some(JobState::Done));
+    assert!(!mail_worker.run_one().await.unwrap());
+    assert_eq!(q.state(slow).await.unwrap(), Some(JobState::Queued));
+}
+
+#[tokio::test]
+async fn a_payload_with_a_nul_character_is_queued_without_it() {
+    let q = queue().await;
+    let seen = Arc::new(std::sync::Mutex::new(String::new()));
+    let s = seen.clone();
+    let worker = q.worker().register("echo", move |p| {
+        let s = s.clone();
+        async move {
+            *s.lock().unwrap() = p["text"].as_str().unwrap().to_string();
+            Ok(())
+        }
+    });
+    // Postgres JSONB can't hold \u0000; a message containing one must not
+    // fail the webhook forever.
+    q.enqueue(
+        "echo",
+        &serde_json::json!({ "text\u{0}": "فيلا\u{0} للبيع" }),
+    )
+    .await
+    .unwrap();
+    assert!(worker.run_one().await.unwrap());
+    assert_eq!(*seen.lock().unwrap(), "فيلا للبيع");
+}

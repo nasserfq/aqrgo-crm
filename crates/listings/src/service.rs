@@ -35,6 +35,32 @@ pub struct ListingsService {
     listeners: Vec<Arc<dyn ListingListener>>,
 }
 
+/// Most rows the table (and the app's list) shows at once.
+pub const TABLE_LIMIT: i64 = 2000;
+
+/// `$1` search text (ILIKE pattern), `$2` status, `$3` owner.
+const FILTER_SQL: &str = "owner_id = $3
+   AND ($1::text IS NULL OR concat_ws(' ', ref_no::text, offer_type, plan_no, plot_no, area, frontages,
+        location, price, buyer, seller, broker, rooms, bathrooms, floors, units, income, details) ILIKE $1)
+   AND ($2::text IS NULL OR status = $2)";
+
+fn filter_binds(filter: &Filter) -> (Option<String>, Option<&'static str>) {
+    let q = filter
+        .q
+        .as_deref()
+        .map(|s| common::digits::to_ascii_digits(s.trim()))
+        .filter(|s| !s.is_empty())
+        .map(|s| {
+            format!(
+                "%{}%",
+                s.replace('\\', "\\\\")
+                    .replace('%', "\\%")
+                    .replace('_', "\\_")
+            )
+        });
+    (q, filter.status.map(Status::as_str))
+}
+
 impl ListingsService {
     /// Deletes every row a user owns (their account is being deleted).
     pub async fn forget_owner(&self, owner: i64) -> Result<(), ListingsError> {
@@ -67,33 +93,53 @@ impl ListingsService {
         self
     }
 
+    /// The owner's rows matching `filter`, newest first, at most
+    /// [`TABLE_LIMIT`] of them (see [`Self::count`] for how many match).
     pub async fn list(&self, owner: i64, filter: &Filter) -> Result<Vec<Listing>, ListingsError> {
-        let q = filter
-            .q
-            .as_deref()
-            .map(|s| common::digits::to_ascii_digits(s.trim()))
-            .filter(|s| !s.is_empty())
-            .map(|s| {
-                format!(
-                    "%{}%",
-                    s.replace('\\', "\\\\")
-                        .replace('%', "\\%")
-                        .replace('_', "\\_")
-                )
-            });
+        self.matching(owner, filter, Some(TABLE_LIMIT)).await
+    }
+
+    /// Every row matching `filter`, with no cap (for the Excel export).
+    pub async fn list_all(
+        &self,
+        owner: i64,
+        filter: &Filter,
+    ) -> Result<Vec<Listing>, ListingsError> {
+        self.matching(owner, filter, None).await
+    }
+
+    /// How many of the owner's rows match `filter`.
+    pub async fn count(&self, owner: i64, filter: &Filter) -> Result<i64, ListingsError> {
+        let (q, status) = filter_binds(filter);
+        Ok(sqlx::query_scalar(&format!(
+            "SELECT count(*) FROM listings.listings WHERE {FILTER_SQL}"
+        ))
+        .bind(q)
+        .bind(status)
+        .bind(owner)
+        .fetch_one(&self.pool)
+        .await?)
+    }
+
+    async fn matching(
+        &self,
+        owner: i64,
+        filter: &Filter,
+        limit: Option<i64>,
+    ) -> Result<Vec<Listing>, ListingsError> {
+        let (q, status) = filter_binds(filter);
+        // LIMIT NULL means no limit.
         let sql = format!(
             "SELECT {COLUMNS} FROM listings.listings
-             WHERE owner_id = $3
-               AND ($1::text IS NULL OR concat_ws(' ', ref_no::text, offer_type, plan_no, plot_no, area, frontages,
-                    location, price, buyer, seller, broker, rooms, bathrooms, floors, units, income, details) ILIKE $1)
-               AND ($2::text IS NULL OR status = $2)
+             WHERE {FILTER_SQL}
              ORDER BY listed_on DESC, id DESC
-             LIMIT 2000"
+             LIMIT $4"
         );
         Ok(sqlx::query_as::<_, Listing>(&sql)
             .bind(q)
-            .bind(filter.status.map(Status::as_str))
+            .bind(status)
             .bind(owner)
+            .bind(limit)
             .fetch_all(&self.pool)
             .await?)
     }

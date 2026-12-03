@@ -1,4 +1,6 @@
 //! Simple fixed-window in-memory rate limiter for abuse-sensitive routes.
+//! It holds at most a fixed number of keys; when full of live entries, new
+//! keys pass untracked (fail open) so flooding it can't lock real users out.
 
 use std::{
     collections::HashMap,
@@ -14,6 +16,7 @@ const MAX_KEY_BYTES: usize = 128;
 struct State {
     buckets: HashMap<String, (Instant, u32)>,
     last_sweep: Instant,
+    last_full_warning: Option<Instant>,
 }
 
 #[derive(Clone)]
@@ -37,6 +40,7 @@ impl RateLimiter {
             state: Arc::new(Mutex::new(State {
                 buckets: HashMap::new(),
                 last_sweep: Instant::now(),
+                last_full_warning: None,
             })),
         }
     }
@@ -69,9 +73,22 @@ impl RateLimiter {
             *count = 1;
             return true;
         }
-        // Fail closed at max capacity instead of clearing active bans.
+        // Table full of live entries (many addresses within one window):
+        // let the newcomer through untracked rather than refuse everyone new.
+        // Existing limits are kept, and per-account limits (such as wrong
+        // codes per email) still apply behind this one.
         if st.buckets.len() >= self.max_entries {
-            return false;
+            if st
+                .last_full_warning
+                .is_none_or(|t| now.duration_since(t) >= SWEEP_INTERVAL)
+            {
+                tracing::warn!(
+                    entries = st.buckets.len(),
+                    "rate limiter full, letting new keys through untracked"
+                );
+                st.last_full_warning = Some(now);
+            }
+            return true;
         }
         st.buckets.insert(key.to_string(), (now, 1));
         true
@@ -94,13 +111,16 @@ mod tests {
     }
 
     #[test]
-    fn fails_closed_at_capacity_without_clearing_existing_limits() {
+    fn a_full_table_lets_newcomers_in_and_keeps_existing_limits() {
         let limiter = RateLimiter::with_capacity(1, Duration::from_secs(60), 2);
         assert!(limiter.check("a"));
         assert!(!limiter.check("a"));
         assert!(limiter.check("b"));
-        // Capacity full: new unknown key is refused, existing ban stays intact.
-        assert!(!limiter.check("c"));
+        // Table full of live entries: a new key is let through (not tracked),
+        // so filling the table can't lock every new visitor out...
+        assert!(limiter.check("c"));
+        assert!(limiter.check("c"));
+        // ...while keys already over their limit stay limited.
         assert!(!limiter.check("a"));
     }
 }
