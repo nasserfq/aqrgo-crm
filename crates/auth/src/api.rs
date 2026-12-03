@@ -106,7 +106,7 @@ async fn request_code(
     headers: HeaderMap,
     Json(r): Json<CodeRequest>,
 ) -> Response {
-    if !state.auth_limiter.check(&client_ip(&headers)) {
+    if client_ip(&headers).is_some_and(|ip| !state.auth_limiter.check(&ip)) {
         return auth_error(AuthError::TooManyRequests);
     }
     match state.service.request_code(&r.email).await {
@@ -131,7 +131,7 @@ async fn verify_code(
     headers: HeaderMap,
     Json(r): Json<VerifyRequest>,
 ) -> Response {
-    if !state.auth_limiter.check(&client_ip(&headers)) {
+    if client_ip(&headers).is_some_and(|ip| !state.auth_limiter.check(&ip)) {
         return auth_error(AuthError::TooManyRequests);
     }
     // Check Apple's token first: a bad one must not spend the emailed code.

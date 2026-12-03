@@ -108,14 +108,15 @@ impl AuthWeb {
 }
 
 /// Best-effort client IP from reverse-proxy headers (Cloudflare / kamal-proxy).
-pub(crate) fn client_ip(headers: &HeaderMap) -> String {
+/// Returns `None` for direct unproxied loopback requests (local dev / E2E).
+pub(crate) fn client_ip(headers: &HeaderMap) -> Option<String> {
     if let Some(ip) = headers
         .get("cf-connecting-ip")
         .and_then(|v| v.to_str().ok())
         .map(str::trim)
         .filter(|s| !s.is_empty())
     {
-        return ip.to_string();
+        return Some(ip.to_string());
     }
     if let Some(ip) = headers
         .get("x-forwarded-for")
@@ -124,7 +125,7 @@ pub(crate) fn client_ip(headers: &HeaderMap) -> String {
         .map(str::trim)
         .filter(|s| !s.is_empty())
     {
-        return ip.to_string();
+        return Some(ip.to_string());
     }
     if let Some(ip) = headers
         .get("x-real-ip")
@@ -132,9 +133,9 @@ pub(crate) fn client_ip(headers: &HeaderMap) -> String {
         .map(str::trim)
         .filter(|s| !s.is_empty())
     {
-        return ip.to_string();
+        return Some(ip.to_string());
     }
-    "local".to_string()
+    None
 }
 
 /// Public routes (no session needed).
@@ -367,7 +368,7 @@ async fn request_code(
     Form(f): Form<EmailForm>,
 ) -> Response {
     let google = s.config.google.is_some();
-    if !s.auth_limiter.check(&client_ip(&headers)) {
+    if client_ip(&headers).is_some_and(|ip| !s.auth_limiter.check(&ip)) {
         return render_status(
             StatusCode::TOO_MANY_REQUESTS,
             &LoginPage {
@@ -414,7 +415,7 @@ async fn verify_code(
     headers: HeaderMap,
     Form(f): Form<VerifyForm>,
 ) -> Response {
-    if !s.auth_limiter.check(&client_ip(&headers)) {
+    if client_ip(&headers).is_some_and(|ip| !s.auth_limiter.check(&ip)) {
         return render_status(
             StatusCode::TOO_MANY_REQUESTS,
             &LoginPage {
