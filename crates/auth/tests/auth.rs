@@ -445,11 +445,12 @@ mod app_handoff {
         common::db::migrate_module(&pool, auth::SCHEMA, &auth::MIGRATOR)
             .await
             .unwrap();
-        let user_id: i64 =
-            sqlx::query_scalar("INSERT INTO auth.users (email) VALUES ('handoff@example.com') RETURNING id")
-                .fetch_one(&pool)
-                .await
-                .unwrap();
+        let user_id: i64 = sqlx::query_scalar(
+            "INSERT INTO auth.users (email) VALUES ('handoff@example.com') RETURNING id",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
         (pool, user_id)
     }
 

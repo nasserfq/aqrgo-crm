@@ -353,7 +353,10 @@ impl ExpoSender {
             return Err(format!("Expo push HTTP {status}: {body}"));
         }
         let answer: Value = res.json().await.map_err(|e| format!("Expo push: {e}"))?;
-        Ok(BatchResult::Sent(parse_expo_response(&answer, chunk.len())?))
+        Ok(BatchResult::Sent(parse_expo_response(
+            &answer,
+            chunk.len(),
+        )?))
     }
 }
 

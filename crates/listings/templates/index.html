@@ -5,7 +5,7 @@
 <section class="page-head no-print">
   <div>
     <h1>جدول العروض</h1>
-    <p id="listings-count" class="muted count">العروض: <b data-count="{{ listings.len() }}">{{ listings.len() }}</b>{% if filtered %} مطابق للبحث{% endif %}</p>
+    <p id="listings-count" class="muted count">العروض: <b data-count="{{ total }}">{{ total }}</b>{% if filtered %} مطابق للبحث{% endif %}</p>
   </div>
   <a class="btn primary big" href="/listings/new">＋ إضافة عرض</a>
 </section>
@@ -66,7 +66,11 @@
   }
   function syncCount() {
     if (!countEl || !rowsEl) return;
-    var total = rowsEl.querySelectorAll('tr:not(.empty)').length;
+    // When the table is capped, the note row carries how many match in all.
+    var more = rowsEl.querySelector('tr.more');
+    var total = more
+      ? Number(more.dataset.total)
+      : rowsEl.querySelectorAll('tr:not(.empty):not(.more)').length;
     var q = (document.getElementById('q') || {}).value || '';
     var st = (document.getElementById('status') || {}).value || '';
     var filtered = q.trim().length > 0 || st.length > 0;

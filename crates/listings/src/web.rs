@@ -58,6 +58,8 @@ struct IndexPage {
     user: CurrentUser,
     nav: Nav,
     listings: Vec<Listing>,
+    /// Rows matching the search; more than `listings.len()` when capped.
+    total: i64,
     q: String,
     status: String,
     statuses: [Status; 3],
@@ -69,6 +71,7 @@ struct IndexPage {
 #[template(path = "rows.html")]
 struct RowsPartial {
     listings: Vec<Listing>,
+    total: i64,
     filtered: bool,
 }
 
@@ -191,11 +194,12 @@ async fn index(
     Extension(user): Extension<CurrentUser>,
     Query(fq): Query<FilterQuery>,
 ) -> Result<Html<String>, WebError> {
-    let listings = svc.list(user.id, &fq.to_filter()).await?;
+    let (listings, total) = capped_list(&svc, user.id, &fq.to_filter()).await?;
     page(&IndexPage {
         user,
         nav: Nav::Listings,
         listings,
+        total,
         q: fq.q.clone().unwrap_or_default(),
         status: fq.status.clone().unwrap_or_default(),
         statuses: Status::ALL,
@@ -209,11 +213,27 @@ async fn rows(
     Extension(user): Extension<CurrentUser>,
     Query(fq): Query<FilterQuery>,
 ) -> Result<Html<String>, WebError> {
-    let listings = svc.list(user.id, &fq.to_filter()).await?;
+    let (listings, total) = capped_list(&svc, user.id, &fq.to_filter()).await?;
     page(&RowsPartial {
         listings,
+        total,
         filtered: fq.is_filtered(),
     })
+}
+
+/// The table's rows and how many match in all (counted only when capped).
+async fn capped_list(
+    svc: &ListingsService,
+    owner: i64,
+    filter: &crate::Filter,
+) -> Result<(Vec<Listing>, i64), WebError> {
+    let listings = svc.list(owner, filter).await?;
+    let total = if (listings.len() as i64) < crate::TABLE_LIMIT {
+        listings.len() as i64
+    } else {
+        svc.count(owner, filter).await?
+    };
+    Ok((listings, total))
 }
 
 async fn new_form(Extension(user): Extension<CurrentUser>) -> Result<Html<String>, WebError> {
@@ -335,7 +355,8 @@ async fn export_csv(
     Extension(user): Extension<CurrentUser>,
     Query(fq): Query<FilterQuery>,
 ) -> Result<Response, WebError> {
-    let listings = svc.list(user.id, &fq.to_filter()).await?;
+    // The export holds every matching row, never just the table's first page.
+    let listings = svc.list_all(user.id, &fq.to_filter()).await?;
     Ok((
         [
             (header::CONTENT_TYPE, "text/csv; charset=utf-8"),

@@ -163,6 +163,12 @@ struct ExtractRequest {
     text: String,
 }
 
+/// The most the paste box waits for the AI (Jev + Bedrock + Jev checks).
+/// The phone app waits a little longer than this, so it gets this answer
+/// instead of giving up on its own. Keep in step with `EXTRACT_TIMEOUT_MS`
+/// in `mobile/src/lib/api.ts`.
+pub const EXTRACT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(75);
+
 /// The app's "paste a lead" box: the same AI as the Telegram bot reads the
 /// text and returns draft rows. Nothing is saved; the app fills its form with
 /// a draft and the person checks it before saving.
@@ -191,9 +197,21 @@ async fn extract_listings(
     if !m.extract_limiter.check(&user.id.to_string()) {
         return auth::api::error(StatusCode::TOO_MANY_REQUESTS, "طلبات كثيرة، حاول بعد قليل");
     }
-    match extractor.extract(text, common::dates::today_riyadh()).await {
-        Ok(drafts) => axum::Json(serde_json::json!({ "listings": drafts })).into_response(),
-        Err(e) => {
+    let read = tokio::time::timeout(
+        EXTRACT_TIMEOUT,
+        extractor.extract(text, common::dates::today_riyadh()),
+    )
+    .await;
+    match read {
+        Ok(Ok(drafts)) => axum::Json(serde_json::json!({ "listings": drafts })).into_response(),
+        Err(_) => {
+            tracing::warn!("app lead extraction timed out");
+            auth::api::error(
+                StatusCode::GATEWAY_TIMEOUT,
+                "استغرقت القراءة وقتاً طويلاً، حاول مرة أخرى أو عبّئ الخانات يدوياً",
+            )
+        }
+        Ok(Err(e)) => {
             tracing::warn!(error = %e, "app lead extraction failed");
             auth::api::error(
                 StatusCode::BAD_GATEWAY,
@@ -229,10 +247,7 @@ async fn security_headers(
 }
 
 /// Prevents browsers and intermediate proxies from caching authenticated pages.
-async fn no_store(
-    req: axum::extract::Request,
-    next: middleware::Next,
-) -> axum::response::Response {
+async fn no_store(req: axum::extract::Request, next: middleware::Next) -> axum::response::Response {
     let mut res = next.run(req).await;
     res.headers_mut()
         .entry(header::CACHE_CONTROL)

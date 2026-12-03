@@ -21,10 +21,7 @@ pub async fn forget_owner(pool: &sqlx::PgPool, owner: i64) -> Result<(), sqlx::E
 }
 
 /// Deletes a user's unconfirmed drafts inside an existing transaction.
-pub async fn forget_owner_tx(
-    conn: &mut sqlx::PgConnection,
-    owner: i64,
-) -> Result<(), sqlx::Error> {
+pub async fn forget_owner_tx(conn: &mut sqlx::PgConnection, owner: i64) -> Result<(), sqlx::Error> {
     sqlx::query("DELETE FROM telegram.drafts WHERE owner_id = $1")
         .bind(owner)
         .execute(conn)

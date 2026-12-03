@@ -5,6 +5,7 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
+tracing.workspace = true
 chrono.workspace = true
 icu_calendar.workspace = true
 serde.workspace = true

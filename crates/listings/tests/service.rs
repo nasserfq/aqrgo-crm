@@ -231,3 +231,37 @@ async fn edit_without_date_preserves_original_listed_on() {
         .unwrap();
     assert_eq!(updated.listed_on, historical);
 }
+
+#[tokio::test]
+async fn a_long_table_is_capped_but_counted_and_exported_in_full() {
+    let pool = testkit::fresh_pool().await;
+    common::db::migrate_module(&pool, listings::SCHEMA, &listings::MIGRATOR)
+        .await
+        .unwrap();
+    let svc = ListingsService::new(pool.clone());
+    let n = listings::TABLE_LIMIT + 5;
+    sqlx::query(
+        "INSERT INTO listings.listings (owner_id, ref_no, offer_type, listed_on)
+         SELECT 1, g, 'أرض للبيع', DATE '2026-01-01' FROM generate_series(1, $1) g",
+    )
+    .bind(n as i32)
+    .execute(&pool)
+    .await
+    .unwrap();
+    svc.create(2, land("الملقا"), Source::Web).await.unwrap();
+
+    let all = Filter::default();
+    assert_eq!(
+        svc.list(1, &all).await.unwrap().len() as i64,
+        listings::TABLE_LIMIT
+    );
+    assert_eq!(svc.count(1, &all).await.unwrap(), n);
+    assert_eq!(svc.list_all(1, &all).await.unwrap().len() as i64, n);
+
+    let none = Filter {
+        q: Some("لا يوجد".into()),
+        ..Default::default()
+    };
+    assert_eq!(svc.count(1, &none).await.unwrap(), 0);
+    assert_eq!(svc.count(2, &all).await.unwrap(), 1);
+}

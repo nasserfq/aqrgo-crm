@@ -7,6 +7,11 @@ use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt, EnvFilte
 
 // Sentry starts before the async runtime so it sees every thread, then the
 // guard lives until the program ends and flushes queued errors on the way out.
+/// Longest a single Bedrock call may take before the lead is given up on.
+const BEDROCK_TIMEOUT: Duration = Duration::from_secs(40);
+/// Workers that take any job; one more only sends emails and notifications.
+const GENERAL_WORKERS: usize = 4;
+
 fn main() -> anyhow::Result<()> {
     tracing_subscriber::registry()
         .with(EnvFilter::try_from_default_env().unwrap_or_else(|_| "info,sqlx=warn".into()))
@@ -141,8 +146,19 @@ async fn run(cfg: Config) -> anyhow::Result<()> {
             .clone()
             .unwrap_or_else(|| "amazon.nova-pro-v1:0".into());
         tracing::info!(%model, "AI lead reading via Amazon Bedrock");
+        // A hung Bedrock call must not hold a job worker (or the app's paste
+        // box) forever: give up after BEDROCK_TIMEOUT.
+        let bedrock_conf = aws_sdk_bedrockruntime::config::Builder::from(a)
+            .timeout_config(
+                aws_config::timeout::TimeoutConfig::builder()
+                    .connect_timeout(Duration::from_secs(5))
+                    .operation_attempt_timeout(BEDROCK_TIMEOUT)
+                    .operation_timeout(BEDROCK_TIMEOUT)
+                    .build(),
+            )
+            .build();
         let bedrock: Arc<dyn ai::LeadExtractor> = Arc::new(ai::BedrockExtractor::new(
-            aws_sdk_bedrockruntime::Client::new(a),
+            aws_sdk_bedrockruntime::Client::from_conf(bedrock_conf),
             model,
         ));
         match cfg.typesafe_api_key.clone() {
@@ -201,10 +217,19 @@ async fn run(cfg: Config) -> anyhow::Result<()> {
         }
     }
     // A few workers side by side, so one slow job doesn't block the rest.
-    let mut workers = Vec::with_capacity(3);
-    for _ in 0..3 {
+    // Chat messages can wait on AI reading (and on each other, one chat at a
+    // time), so one more worker is kept for emails and phone notifications
+    // only: sign-in codes go out even when every other worker is busy.
+    let mut workers = Vec::with_capacity(GENERAL_WORKERS + 1);
+    for _ in 0..GENERAL_WORKERS {
         workers.push(tokio::spawn(worker.clone().run_until(shutdown_rx.clone())));
     }
+    workers.push(tokio::spawn(
+        worker
+            .clone()
+            .only(&[mailer::JOB_KIND, push::JOB_KIND])
+            .run_until(shutdown_rx.clone()),
+    ));
 
     let app = app::router(&modules);
     let listener = tokio::net::TcpListener::bind(("0.0.0.0", cfg.port)).await?;
@@ -213,11 +238,11 @@ async fn run(cfg: Config) -> anyhow::Result<()> {
         listener,
         app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
     )
-        .with_graceful_shutdown(async move {
-            shutdown_signal().await;
-            let _ = shutdown_tx.send(true);
-        })
-        .await?;
+    .with_graceful_shutdown(async move {
+        shutdown_signal().await;
+        let _ = shutdown_tx.send(true);
+    })
+    .await?;
     if tokio::time::timeout(Duration::from_secs(25), async {
         for handle in workers {
             let _ = handle.await;

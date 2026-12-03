@@ -884,13 +884,25 @@ async fn auth_code_endpoint_is_rate_limited_per_client_ip() {
             .unwrap()
     };
     for i in 0..30 {
-        let res = app.clone().oneshot(post_code("203.0.113.10", i)).await.unwrap();
+        let res = app
+            .clone()
+            .oneshot(post_code("203.0.113.10", i))
+            .await
+            .unwrap();
         assert_eq!(res.status(), StatusCode::NO_CONTENT, "call {i}");
     }
-    let res = app.clone().oneshot(post_code("203.0.113.10", 30)).await.unwrap();
+    let res = app
+        .clone()
+        .oneshot(post_code("203.0.113.10", 30))
+        .await
+        .unwrap();
     assert_eq!(res.status(), StatusCode::TOO_MANY_REQUESTS);
     // A different client IP is unaffected.
-    let res = app.clone().oneshot(post_code("203.0.113.11", 31)).await.unwrap();
+    let res = app
+        .clone()
+        .oneshot(post_code("203.0.113.11", 31))
+        .await
+        .unwrap();
     assert_eq!(res.status(), StatusCode::NO_CONTENT);
 }
 
