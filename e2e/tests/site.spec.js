@@ -5,8 +5,10 @@ const { freshEmail, signIn, addListing, expectNoSidewaysScroll } = require('./he
 test.describe('visitors', () => {
   test('see the landing page with a way in', async ({ page }) => {
     await page.goto('/');
-    await expect(page.getByRole('heading', { level: 1 })).toContainText('تيليجرام');
-    await expect(page.getByRole('heading', { name: 'مكتبك كله داخل تيليجرام' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('جدولك');
+    await expect(page.getByText('أرسل العرض على واتساب أو تيليجرام')).toBeVisible();
+    await page.getByRole('heading', { name: 'كيف يشتغل AQRGO' }).scrollIntoViewIfNeeded();
+    await expect(page.getByRole('heading', { name: 'كيف يشتغل AQRGO' })).toBeVisible();
     await expectNoSidewaysScroll(page);
     await page.getByRole('link', { name: 'ابدأ الآن' }).first().click();
     await expect(page).toHaveURL(/\/login$/);
@@ -84,10 +86,10 @@ test.describe('a signed-in user', () => {
     await expect(rows).toHaveCount(2);
 
     // Status filter.
-    await page.locator('#status').selectOption({ label: 'محجوز' });
+    await page.locator('#status-seg').getByLabel('محجوز', { exact: true }).check();
     await expect(rows).toHaveCount(1);
     await expect(rows.first()).toContainText('عمارة للبيع');
-    await page.locator('#status').selectOption({ label: 'كل الحالات' });
+    await page.locator('#status-seg').getByLabel('الكل', { exact: true }).check();
     await expect(rows).toHaveCount(2);
 
     // Open a row, change it, save.

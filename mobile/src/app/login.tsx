@@ -16,7 +16,8 @@ import {
   type AppleSignedIn,
   type SignedIn,
 } from '../lib/social';
-import { fonts, radius, useColors } from '../lib/theme';
+import { fonts, useColors } from '../lib/theme';
+import { LiquidBox } from '../components/Liquid';
 
 export default function Login() {
   const { api, signIn } = useSession();
@@ -97,10 +98,12 @@ export default function Login() {
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ padding: 24, paddingTop: insets.top + 48, gap: 20, flexGrow: 1 }}>
         <Image source={require('../../assets/logo.png')} style={{ width: 211, height: 58 }} resizeMode="contain" accessibilityLabel="AQRGO" />
-        <T style={{ fontFamily: fonts.display, fontSize: 30, lineHeight: 46 }}>
-          الصق العرض.{'\n'}
-          <T style={{ fontFamily: fonts.display, fontSize: 30, color: c.accent }}>والجدول يرتب نفسه.</T>
-        </T>
+        <LiquidBox style={{ padding: 22 }}>
+          <T style={{ fontFamily: fonts.display, fontSize: 30, lineHeight: 46 }}>
+            الصق العرض.{'\n'}
+            <T style={{ fontFamily: fonts.display, fontSize: 30, color: c.accent }}>والجدول يرتب نفسه.</T>
+          </T>
+        </LiquidBox>
         <T style={{ color: c.muted }}>جدول العروض العقارية، يُعبأ من التطبيق أو الموقع أو من تيليجرام</T>
 
         {error ? <Note>{error}</Note> : null}
@@ -155,7 +158,7 @@ export default function Login() {
                       ? AppleAuthentication.AppleAuthenticationButtonStyle.WHITE
                       : AppleAuthentication.AppleAuthenticationButtonStyle.BLACK
                   }
-                  cornerRadius={radius}
+                  cornerRadius={26}
                   style={{ height: 52 }}
                   onPress={withApple}
                 />

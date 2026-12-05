@@ -1,17 +1,18 @@
 // The table: search, status filter, one card per row, newest first.
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { router, Stack } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { FlatList, Pressable, RefreshControl, ScrollView, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Animated, Easing, FlatList, Pressable, RefreshControl, View } from 'react-native';
 
+import { Kpis, countByStatus } from '../components/Kpis';
 import { ListingCard } from '../components/ListingCard';
 import { Button, Field, Note, T } from '../components/ui';
 import type { Status } from '../lib/api';
 import { useSession } from '../lib/session';
-import { fonts, radius, useColors } from '../lib/theme';
+import { easeInOut, fonts, pill, useColors } from '../lib/theme';
 
 const FILTERS: { value: Status | ''; label: string }[] = [
-  { value: '', label: 'كل الحالات' },
+  { value: '', label: 'الكل' },
   { value: 'available', label: 'متاح' },
   { value: 'reserved', label: 'محجوز' },
   { value: 'sold', label: 'مباع' },
@@ -39,8 +40,12 @@ export default function Listings() {
     placeholderData: keepPreviousData,
   });
 
+  // Every row, for the counters. Same key as the unfiltered list, so it is
+  // usually already in the cache.
+  const all = useQuery({ queryKey: ['listings', '', ''], queryFn: () => api.listListings({ q: '', status: '' }) });
+
   return (
-    <View style={{ flex: 1 }}>
+    <View style={{ flex: 1, backgroundColor: c.bg }}>
       <Stack.Screen
         options={{
           headerRight: () => (
@@ -66,30 +71,9 @@ export default function Listings() {
         ListHeaderComponent={
           <View style={{ gap: 12, marginBottom: 4 }}>
             <Button testID="add" label="+ إضافة عرض" onPress={() => router.push('/listings/new')} />
+            {all.data ? <Kpis counts={countByStatus(all.data)} /> : null}
             <Field testID="search" placeholder="ابحث في عروضك" value={q} onChangeText={setQ} returnKeyType="search" clearButtonMode="while-editing" />
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-              {FILTERS.map((f) => {
-                const on = f.value === status;
-                return (
-                  <Pressable
-                    key={f.label}
-                    testID={`filter-${f.value || 'all'}`}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: on }}
-                    onPress={() => setStatus(f.value)}
-                    style={{
-                      paddingHorizontal: 14,
-                      paddingVertical: 8,
-                      borderRadius: radius,
-                      borderWidth: 1,
-                      borderColor: on ? c.accent : c.lineStrong,
-                      backgroundColor: on ? c.accentSoft : c.surface,
-                    }}>
-                    <T style={{ color: on ? c.accentDeep : c.ink, fontFamily: on ? fonts.bold : fonts.body }}>{f.label}</T>
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
+            <Segmented value={status} onChange={setStatus} />
             {listings.data ? <T style={{ color: c.muted }}>العروض: {listings.data.length}</T> : null}
             {listings.error ? <Note>{(listings.error as Error).message}</Note> : null}
           </View>
@@ -108,6 +92,69 @@ export default function Listings() {
           <ListingCard listing={item} onPress={() => router.push({ pathname: '/listings/[id]', params: { id: String(item.id) } })} />
         )}
       />
+    </View>
+  );
+}
+
+/** The web's segmented status filter: a capsule track with a sliding thumb. */
+function Segmented({ value, onChange }: { value: Status | ''; onChange: (v: Status | '') => void }) {
+  const c = useColors();
+  const spots = useRef<Record<string, { x: number; width: number }>>({});
+  const x = useRef(new Animated.Value(0)).current;
+  const w = useRef(new Animated.Value(0)).current;
+  const [ready, setReady] = useState(false);
+  const slide = (key: string, animate: boolean) => {
+    const s = spots.current[key];
+    if (!s) return;
+    if (!animate) {
+      x.setValue(s.x);
+      w.setValue(s.width);
+      setReady(true);
+      return;
+    }
+    const ease = Easing.bezier(...easeInOut);
+    Animated.parallel([
+      Animated.timing(x, { toValue: s.x, duration: 420, easing: ease, useNativeDriver: false }),
+      Animated.timing(w, { toValue: s.width, duration: 420, easing: ease, useNativeDriver: false }),
+    ]).start();
+  };
+  useEffect(() => slide(value || 'all', true), [value]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <View style={{ flexDirection: 'row', backgroundColor: c.surface2, borderRadius: pill, padding: 4, borderWidth: 1, borderColor: c.line }}>
+      {ready ? (
+        <Animated.View
+          pointerEvents="none"
+          style={{
+            position: 'absolute',
+            top: 4,
+            bottom: 4,
+            left: x,
+            width: w,
+            borderRadius: pill,
+            backgroundColor: c.surface,
+            boxShadow: `0 4px 14px -6px ${c.glow}`,
+          }}
+        />
+      ) : null}
+      {FILTERS.map((f) => {
+        const key = f.value || 'all';
+        const on = f.value === value;
+        return (
+          <Pressable
+            key={key}
+            testID={`filter-${key}`}
+            accessibilityRole="button"
+            accessibilityState={{ selected: on }}
+            onPress={() => onChange(f.value)}
+            onLayout={(e) => {
+              spots.current[key] = { x: e.nativeEvent.layout.x, width: e.nativeEvent.layout.width };
+              if (on) slide(key, false);
+            }}
+            style={{ flex: 1, alignItems: 'center', paddingVertical: 9, borderRadius: pill }}>
+            <T style={{ color: on ? c.ink : c.muted, fontFamily: on ? fonts.bold : fonts.body, fontSize: 15 }}>{f.label}</T>
+          </Pressable>
+        );
+      })}
     </View>
   );
 }
