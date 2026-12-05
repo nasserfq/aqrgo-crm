@@ -1,5 +1,5 @@
 // The web's moving surfaces for the phone: the liquid gradient box (a slowly
-// turning blend of lilac, violet and sand with a sheen sweeping over it) and
+// turning blend of lilac, violet and white with a sheen sweeping over it) and
 // the light that sweeps across primary buttons. Both stop when the phone asks
 // for reduced motion.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -78,8 +78,8 @@ export function LiquidBox({
   const rotate = turn.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] });
   const dark = c.bg === '#0d0a18';
   const blend = dark
-    ? 'radial-gradient(circle at 30% 30%, rgba(166,139,239,0.55) 0%, rgba(166,139,239,0) 45%), radial-gradient(circle at 75% 60%, rgba(108,79,216,0.6) 0%, rgba(108,79,216,0) 50%), radial-gradient(circle at 40% 80%, rgba(240,196,110,0.25) 0%, rgba(240,196,110,0) 40%)'
-    : 'radial-gradient(circle at 30% 30%, rgba(195,177,246,0.95) 0%, rgba(195,177,246,0) 45%), radial-gradient(circle at 75% 60%, rgba(108,79,216,0.45) 0%, rgba(108,79,216,0) 50%), radial-gradient(circle at 40% 80%, rgba(240,196,110,0.45) 0%, rgba(240,196,110,0) 40%)';
+    ? 'radial-gradient(circle at 30% 30%, rgba(166,139,239,0.55) 0%, rgba(166,139,239,0) 45%), radial-gradient(circle at 75% 60%, rgba(108,79,216,0.6) 0%, rgba(108,79,216,0) 50%), radial-gradient(circle at 40% 80%, rgba(195,177,246,0.25) 0%, rgba(195,177,246,0) 40%)'
+    : 'radial-gradient(circle at 30% 30%, rgba(195,177,246,0.95) 0%, rgba(195,177,246,0) 45%), radial-gradient(circle at 75% 60%, rgba(108,79,216,0.45) 0%, rgba(108,79,216,0) 50%), radial-gradient(circle at 40% 80%, rgba(255,255,255,0.9) 0%, rgba(255,255,255,0) 45%)';
   return (
     <View
       testID={testID}
