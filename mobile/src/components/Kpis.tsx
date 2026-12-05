@@ -58,9 +58,9 @@ export function Kpis({ counts }: { counts: ReturnType<typeof countByStatus> }) {
   return (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
       <Tile testID="kpi-all" label="كل العروض" value={counts.all} share={counts.all ? 1 : 0} color={c.accent} liquid />
-      <Tile testID="kpi-available" label="متاح" value={counts.available} share={share(counts.available)} color={c.mint} />
-      <Tile testID="kpi-reserved" label="محجوز" value={counts.reserved} share={share(counts.reserved)} color={c.sand} />
-      <Tile testID="kpi-sold" label="مباع" value={counts.sold} share={share(counts.sold)} color={c.sold} />
+      <Tile testID="kpi-available" label="متاح" value={counts.available} share={share(counts.available)} color={c.accent} />
+      <Tile testID="kpi-reserved" label="محجوز" value={counts.reserved} share={share(counts.reserved)} color={c.accent} />
+      <Tile testID="kpi-sold" label="مباع" value={counts.sold} share={share(counts.sold)} color={c.accent} />
     </View>
   );
 }

@@ -643,10 +643,7 @@ input:focus, select:focus, textarea:focus { box-shadow: 0 0 0 4px var(--accent-s
 .kpi small { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 14px; }
 .kpi b { display: block; font-family: var(--display); font-weight: 500; font-size: 2.2rem; line-height: 1.25; font-variant-numeric: tabular-nums; }
 .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
-.dot.all, .kbar i.all { background: var(--accent); }
-.dot.available, .kbar i.available { background: var(--mint); }
-.dot.reserved, .kbar i.reserved { background: var(--warn); }
-.dot.sold, .kbar i.sold { background: var(--sold); }
+.kpi .dot, .kbar i { background: var(--accent); } /* one violet for every counter */
 .kbar { display: block; height: 4px; border-radius: 4px; background: color-mix(in srgb, var(--line) 80%, transparent); margin-top: 10px; overflow: hidden; }
 .kbar i { display: block; height: 100%; border-radius: 4px; width: var(--w); animation: grow 1.2s var(--ease-out) .3s both; }
 @keyframes grow { from { width: 0; } }
