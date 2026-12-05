@@ -1,5 +1,5 @@
 // The whole app in Jest, through Expo Router, against a fake server.
-import { fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
+import { fireEvent, renderRouter, screen, waitFor, within } from 'expo-router/testing-library';
 
 jest.mock('expo-secure-store', () => {
   const store = new Map<string, string>();
@@ -155,6 +155,7 @@ it('signs in with an emailed code, keeps the token safe, and shows the table', a
   expect(await screen.findByTestId('listing-1')).toBeTruthy();
   expect(screen.getByText('حي الملقا')).toBeTruthy();
   expect(screen.getByText('العروض: 1')).toBeTruthy();
+  expect(within(screen.getByTestId('kpi-available')).getByText('1')).toBeTruthy();
   expect(secure.get('aqrgo.token')).toBe('tok');
 });
 

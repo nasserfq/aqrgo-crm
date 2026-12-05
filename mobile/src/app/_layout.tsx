@@ -64,7 +64,7 @@ function Screens() {
       <StatusBar style="auto" />
       <Stack
         screenOptions={{
-          headerStyle: { backgroundColor: c.surface },
+          headerStyle: { backgroundColor: c.bg },
           headerTintColor: c.accent,
           headerTitleStyle: { fontFamily: fonts.bold, color: c.ink },
           headerShadowVisible: false,

@@ -1,1339 +1,302 @@
 {% extends "base.html" %}
 {% block title %}جدول عروضك العقارية من رسائل الواتساب{% endblock %}
-{% block body_class %}landing{% endblock %}
+{% block body_class %}landing no-js{% endblock %}
 {% block nav %}
-<div class="topbar-wrap" id="topbar">
-  <header class="topbar">
-    <div class="l-container l-topbar-inner">
-      <a class="brand" href="/" aria-label="AQRGO CRM · الصفحة الرئيسية">{% include "logo_mark.html" %}<span class="l-brand-text" dir="ltr"><strong>AQRGO</strong> <span>CRM</span></span></a>
-
-      <nav class="l-nav-links" aria-label="أقسام الصفحة">
-        <a href="#ledger">الجدول</a>
-        <a href="#telegram">واتساب وتيليجرام</a>
-        <a href="#site">موقعك</a>
-        <a href="#features">المزايا</a>
-      </nav>
-
-      <div class="l-topbar-actions">
-        <button class="l-icon-btn l-theme-toggle" id="themeToggle" type="button" aria-label="تبديل المظهر الفاتح والداكن" title="تبديل المظهر">
-          <svg class="icon-sun" viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="10" cy="10" r="3.5"/>
-            <path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M15.3 4.7l-1.4 1.4M6.1 13.9l-1.4 1.4"/>
-          </svg>
-          <svg class="icon-moon" viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M16.2 12.6A6.8 6.8 0 0 1 7.4 3.8a6.8 6.8 0 1 0 8.8 8.8Z"/>
-          </svg>
-        </button>
-
-        <a class="btn l-btn-sm" href="/login">تسجيل الدخول</a>
-
-        <button class="l-icon-btn l-menu-toggle" id="menuToggle" type="button" aria-expanded="false" aria-controls="mobileNav" aria-label="فتح قائمة الأقسام">
-          <svg class="icon-menu" viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
-            <path d="M3.5 6h13M3.5 10h13M3.5 14h13"/>
-          </svg>
-          <svg class="icon-close" viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
-            <path d="M5 5l10 10M15 5L5 15"/>
-          </svg>
-        </button>
-      </div>
-    </div>
-  </header>
-
-  <div class="l-mobile-nav" id="mobileNav" aria-hidden="true" inert>
-    <div class="l-mobile-nav-wrap">
-      <nav class="l-container l-mobile-nav-inner" aria-label="تنقل الجوال">
-        <a href="#ledger">الجدول الحي</a>
-        <a href="#telegram">بوت واتساب وتيليجرام</a>
-        <a href="#site">موقع مكتبك</a>
-        <a href="#features">المزايا</a>
-        <a class="btn primary l-mobile-cta" href="/login">ابدأ الآن</a>
-      </nav>
-    </div>
-  </div>
-
-  <div class="l-pixel-progress" aria-hidden="true">
-    <div class="l-pixel-progress-fill" id="scrollProgress"></div>
-  </div>
-</div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+ <symbol id="i-arr" viewBox="0 0 24 24"><path d="M19 12H5m6-6-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+ <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+ <symbol id="i-send" viewBox="0 0 24 24"><path d="M21 3 3 10.5l7 2.5 2.5 7L21 3Zm-11 10 5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+ <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 19.5 5.3 16A8 8 0 1 1 8 18.7L4 19.5Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+ <symbol id="i-phone" viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M11 18.5h2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+ <symbol id="i-laptop" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="11" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M2 19h20" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+ <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3 12h18M12 3c2.5 2.7 3.5 5.7 3.5 9s-1 6.3-3.5 9c-2.5-2.7-3.5-5.7-3.5-9s1-6.3 3.5-9Z" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+ <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+ <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3 9.5h18M3 15h18M9 4v16" stroke="currentColor" stroke-width="1.8"/></symbol>
+ <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 5 6v5c0 4.5 3 8.2 7 10 4-1.8 7-5.5 7-10V6l-7-3Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="m9 12 2 2 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+ <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+</svg>
+<div class="lann" id="lann">جديد: تطبيق AQRGO متوفر على الآيفون والماك.<button type="button" aria-label="إغلاق الإعلان" id="lannx"><svg width="16" height="16" aria-hidden="true"><use href="#i-close"/></svg></button></div>
+<nav class="lnav" id="lnav" aria-label="الرئيسية">
+ <div class="lnav-in">
+  <a class="brand" href="/" aria-label="AQRGO CRM · الصفحة الرئيسية">{% include "logo_mark.html" %}<span class="l-brand-text" dir="ltr"><strong>AQRGO</strong> <span>CRM</span></span></a>
+  <div class="llinks"><a href="#how">كيف يشتغل</a><a href="#features">المزايا</a><a href="#faq">الأسئلة</a><a href="/privacy">الخصوصية</a></div>
+  <div class="lact"><a class="btn" href="/login">تسجيل الدخول</a><a class="btn cta" href="/login">ابدأ الآن</a></div>
+ </div>
+</nav>
 {% endblock %}
 
 {% block content %}
-<section class="l-hero" id="top">
-  <div class="l-container l-hero-grid">
-    <div class="l-hero-copy">
-      <h1>حوّل العرض على واتساب أو تيليجرام.<br><em>نرتبه في جدولك.</em></h1>
-      <p class="lede">أعد توجيه رسالة الوسيط مباشرة لبوت واتساب أو الصقها في تيليجرام. لا نماذج ولا خانات؛ الذكاء الاصطناعي يستخرج الحي والمخطط والقطعة والمساحة والسعر والتواصل في أعمدة منظمة.</p>
-
-      <div class="l-cta">
-        <a class="btn primary big" href="/login">
-          <span>ابدأ الآن</span>
-          <svg class="l-btn-arrow" viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M13 4l-6 6 6 6"/>
-          </svg>
-        </a>
-        <a class="btn l-btn-soft big" href="#ledger">شاهد الجدول الحي</a>
-      </div>
-
-      <ul class="l-reassurance" aria-label="ضمانات البداية">
-        <li>
-          <svg viewBox="0 0 18 18" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M3.5 9.5l3.3 3.3 7.7-7.8"/>
-          </svg>
-          <span>دخول فوري بحساب <bdi dir="ltr">Google</bdi> أو رمز على بريدك</span>
-        </li>
-        <li>
-          <svg viewBox="0 0 18 18" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M3.5 9.5l3.3 3.3 7.7-7.8"/>
-          </svg>
-          <span>تراجع كل صف وتؤكده قبل الحفظ</span>
-        </li>
-        <li>
-          <svg viewBox="0 0 18 18" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M3.5 9.5l3.3 3.3 7.7-7.8"/>
-          </svg>
-          <span>جدول خاص بحسابك فقط</span>
-        </li>
-      </ul>
-    </div>
-
-    <div class="l-demo-panel" id="hero-demo" aria-label="تجربة حية: رسالة وسيط تتحول إلى صف في الجدول">
-      <div class="l-demo-toolbar">
-        <div class="l-demo-sender">
-          <span class="l-demo-dot" aria-hidden="true"></span>
-          <span>جرّب التحويل هنا · رسالة واتساب أو تيليجرام ← صف في جدولك</span>
-        </div>
-        <div class="l-preset-tabs" id="presetTabs" role="tablist" aria-label="أمثلة عروض عقارية">
-          <span class="l-tab-glider" aria-hidden="true"></span>
-          <button class="l-preset-tab is-active" type="button" role="tab" aria-selected="true" data-preset="malqa">أرض · الملقا</button>
-          <button class="l-preset-tab" type="button" role="tab" aria-selected="false" data-preset="khaleej">عمارة · الخليج</button>
-          <button class="l-preset-tab" type="button" role="tab" aria-selected="false" data-preset="narjis">فيلا · النرجس</button>
-        </div>
-      </div>
-
-      <div class="l-demo-input-wrap" id="demoInputWrap">
-        <div class="l-scan-beam" id="scanBeam" aria-hidden="true"></div>
-        <label class="sr-only" for="demoInput">الصق رسالة عرض عقاري لتجربة الترتيب</label>
-        <textarea id="demoInput" class="l-demo-textarea" rows="4" spellcheck="false">للبيع أرض في حي الملقا
-مخطط 2456 قطعة 12 و 13
-المساحة 625م شمالية شارع 20م
-السعر على السوم · للتواصل أبو فهد 0551234870</textarea>
-        <div class="l-demo-input-foot">
-          <span class="l-demo-hint">عدّل النص أو الصق أي عرض عقاري لتشاهده يُفرز فوراً</span>
-          <button class="link l-reset-link" type="button" id="resetDemoBtn">استعادة المثال</button>
-        </div>
-      </div>
-
-      <div class="l-demo-bridge" id="demoBridge" aria-hidden="true">
-        <span class="l-bridge-line"></span>
-        <span class="l-bridge-badge">
-          <svg class="l-bridge-arrow" viewBox="0 0 18 18" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M9 3.5v11M4.5 10l4.5 4.5L13.5 10"/>
-          </svg>
-          <span>مستخرج في أعمدة الجدول</span>
-        </span>
-        <span class="l-bridge-line"></span>
-      </div>
-
-      <div class="l-demo-output" aria-live="polite">
-        <div class="l-demo-result-head">
-          <span class="l-result-title">الصف الناتج في جدولك</span>
-          <span class="l-status-pill is-available">
-            <span class="l-status-dot" aria-hidden="true"></span>
-            <span id="outStatus">متاح</span>
-          </span>
-        </div>
-
-        <dl class="l-parsed-grid" id="parsedGrid">
-          <div class="l-parsed-cell">
-            <dt>نوع العرض</dt>
-            <dd id="outType">أرض للبيع</dd>
-          </div>
-          <div class="l-parsed-cell">
-            <dt>الحي</dt>
-            <dd id="outDistrict">حي الملقا</dd>
-          </div>
-          <div class="l-parsed-cell">
-            <dt>المخطط والقطعة</dt>
-            <dd class="l-num" id="outPlan">مخطط 2456 · ق 12 و 13</dd>
-          </div>
-          <div class="l-parsed-cell">
-            <dt>المساحة والواجهة</dt>
-            <dd class="l-num" id="outArea">625م² · شمالية ش 20م</dd>
-          </div>
-          <div class="l-parsed-cell is-accent">
-            <dt>السعر</dt>
-            <dd class="l-num" id="outPrice">على السوم</dd>
-          </div>
-          <div class="l-parsed-cell">
-            <dt>التواصل</dt>
-            <dd class="l-num" id="outContact">أبو فهد · <bdi dir="ltr">0551234870</bdi></dd>
-          </div>
-        </dl>
-      </div>
-    </div>
+<section class="lhero">
+ <div class="aura" aria-hidden="true"><i class="b1"></i><i class="b2"></i><i class="b3"></i></div>
+ <svg class="giant" viewBox="0 0 58 58" aria-hidden="true" id="giant"></svg>
+ <div class="lwrap">
+  <span class="ltag lrise" style="--dl:.1s"><b>جديد</b> أرسل العرض على واتساب أو تيليجرام</span>
+  <h1 id="lh1">حوّل رسالة الوسيط.. ونرتّبها لك في جدولك.</h1>
+  <p class="llead lrise">الصق العرض كما وصلك. الذكاء الاصطناعي يطلع الحي والمخطط والقطعة والمساحة والسعر في أعمدة، وأنت تراجع وتأكد بضغطة.</p>
+  <form class="ltry lrise" style="--dl:1.05s" action="/login" method="get">
+   <label class="sr-only" for="ltryin">الصق رسالة عرض عقاري</label>
+   <input id="ltryin" autocomplete="off" placeholder="للبيع أرض في الملقا، مخطط 2456، 625م">
+   <button class="btn cta" type="submit">جرّبها <svg width="16" height="16" aria-hidden="true"><use href="#i-arr"/></svg></button>
+  </form>
+  <div class="lfacts">
+   <div class="lfact lrise" style="--dl:1.2s"><div class="lico"><svg aria-hidden="true"><use href="#i-bolt"/></svg></div><h3>من رسالة إلى صف</h3><p>بدون نماذج ولا خانات تعبيها.</p></div>
+   <div class="lfact lrise" style="--dl:1.3s"><div class="lico" style="--hd:1s"><svg aria-hidden="true"><use href="#i-chat"/></svg></div><h3>واتساب وتيليجرام</h3><p>أعد توجيه الرسالة للبوت وخلاص.</p></div>
+   <div class="lfact lrise" style="--dl:1.4s"><div class="lico" style="--hd:2s"><svg aria-hidden="true"><use href="#i-shield"/></svg></div><h3>جدولك لك وحدك</h3><p>كل حساب يشوف عروضه فقط.</p></div>
   </div>
+ </div>
 </section>
 
-<section class="l-section l-ledger-section" id="ledger">
-  <div class="l-container">
-    <div class="l-section-head">
-      <div>
-        <h2>جدولك جاهز للبحث، الطباعة، والتصدير</h2>
-        <p class="l-section-lede">كل عرض تؤكده في البوت ينزل هنا تلقائياً، مصنّفاً بالحي والمخطط والتاريخين الهجري والميلادي، وجاهزاً للبحث الفوري أو التصدير إلى <bdi dir="ltr">Excel</bdi>&rlm;.</p>
-      </div>
-      <span class="l-sample-tag">معاينة تفاعلية · بيانات تجريبية</span>
-    </div>
-
-    <div class="l-workspace-frame">
-      <div class="l-workspace-bar">
-        <div class="l-search-field">
-          <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="9" cy="9" r="5.5"/>
-            <path d="M16.5 16.5l-3.6-3.6"/>
-          </svg>
-          <label class="sr-only" for="ledgerSearch">ابحث في جدول العروض التجريبي</label>
-          <input id="ledgerSearch" type="search" placeholder="ابحث بحي، رقم مخطط، نوع عقار، أو جوال (جرّب: الملقا أو 2456)...">
-        </div>
-
-        <div class="l-workspace-controls">
-          <div class="l-filter-group" id="filterGroup" role="group" aria-label="تصفية حسب الحالة">
-            <span class="l-tab-glider" aria-hidden="true"></span>
-            <button class="l-filter-pill is-active" type="button" data-filter="all">الكل <span class="l-count l-num">6</span></button>
-            <button class="l-filter-pill" type="button" data-filter="متاح">متاح <span class="l-count l-num">4</span></button>
-            <button class="l-filter-pill" type="button" data-filter="محجوز">محجوز <span class="l-count l-num">1</span></button>
-            <button class="l-filter-pill" type="button" data-filter="مباع">مباع <span class="l-count l-num">1</span></button>
-          </div>
-
-          <div class="l-export-group">
-            <button class="btn small" type="button" id="exportCsvBtn">
-              <svg viewBox="0 0 18 18" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M9 3v8.5M5.5 8.5L9 12l3.5-3.5M3.5 14.5h11"/>
-              </svg>
-              <span>تصدير <bdi dir="ltr">Excel</bdi></span>
-            </button>
-            <button class="btn small" type="button" id="printPreviewBtn">
-              <svg viewBox="0 0 18 18" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M5 6.5V3h8v3.5M5 12.5H3.5A1.5 1.5 0 0 1 2 11V8a1.5 1.5 0 0 1 1.5-1.5h11A1.5 1.5 0 0 1 16 8v3a1.5 1.5 0 0 1-1.5 1.5H13"/>
-                <rect x="5" y="10.5" width="8" height="4.5" rx="0.8"/>
-              </svg>
-              <span>طباعة <bdi dir="ltr">A4</bdi></span>
-            </button>
-          </div>
-        </div>
-      </div>
-
-      <div class="l-ledger-feedback" id="ledgerFeedback" role="status" aria-live="polite" hidden></div>
-
-      <div class="l-table-wrap">
-        <table class="l-ledger-table">
-          <thead>
-            <tr>
-              <th scope="col">نوع العرض</th>
-              <th scope="col">الحي</th>
-              <th scope="col">المخطط / القطعة</th>
-              <th scope="col">المساحة والتفاصيل</th>
-              <th scope="col">السعر</th>
-              <th scope="col">التواصل (خاص)</th>
-              <th scope="col">التاريخ</th>
-              <th scope="col">الحالة</th>
-            </tr>
-          </thead>
-          <tbody id="ledgerBody"></tbody>
-        </table>
-      </div>
-
-      <div class="l-ledger-empty" id="ledgerEmpty" hidden>
-        <p>لا توجد عروض مطابقة لبحثك الحالي.</p>
-        <button class="btn small" type="button" id="clearLedgerSearch">إظهار جميع العروض</button>
-      </div>
-
-      <div class="l-workspace-foot">
-        <span id="ledgerSummary" class="l-num">عرض 6 من 6 عروض</span>
-        <span>الصفوف ذات الحالة «متاح» تنشر تلقائياً على صفحة مكتبك بدون رقم القطعة أو بيانات التواصل.</span>
-      </div>
-    </div>
+<section class="lsec">
+ <div class="lwrap">
+  <div class="lhead" data-r><h2>نتحرّك بسرعة السوق.</h2><p>العرض اللي يجيك الحين في القروب، يكون صف مرتب في جدولك قبل ما تقفل المحادثة.</p></div>
+  <div class="lstats">
+   <div class="lstat liquid" data-r style="--s:0"><b data-count="12">12</b><span>عمود جاهز من جدولك القديم: المخطط، القطعة، الواجهات، المشتري والبائع.</span></div>
+   <div class="lstat liquid" data-r style="--s:1"><b>3</b><span>حالات واضحة لكل عرض: متاح، محجوز، مباع.</span></div>
+   <div class="lstat liquid" data-r style="--s:2"><b>2</b><span>تقويمين لكل تاريخ، هجري وميلادي، تلقائيًا.</span></div>
   </div>
+ </div>
 </section>
 
-<section class="l-section l-tg-section" id="telegram">
-  <div class="l-container l-split-grid">
-    <div class="l-split-copy">
-      <h2>مكتبك كله داخل تيليجرام وواتساب</h2>
-      <p class="l-section-lede">توصلك العروض على الواتساب؛ أعد توجيهها مباشرة لبوت AQRGO على واتساب أو الصقها في تيليجرام في ثلاث خطوات، بدون تثبيت برنامج جديد ولا تعبئة نماذج.</p>
-
-      <ol class="l-steps-list" id="how">
-        <li>
-          <span class="l-step-num l-num" aria-hidden="true">١</span>
-          <div>
-            <h3>حوّل الرسالة أو الصقها كما هي</h3>
-            <p>اربط رقم واتساب أو حساب تيليجرام مرة واحدة، ثم أعد توجيه أي عرض أو الصقه حتى لو احتوى أكثر من قطعة أو تفاصيل عامية مثل «على السوم» و«دورين ونص» و«مباشر مع الوكيل».</p>
-          </div>
-        </li>
-        <li>
-          <span class="l-step-num l-num" aria-hidden="true">٢</span>
-          <div>
-            <h3>راجع وأكّد بضغطة</h3>
-            <p>أنت صاحب القرار: يعرض لك البوت كل حقل مستخرج بوضوح قبل الحفظ، فتؤكده أو تعدّله مباشرة من السيارة أو الموقع.</p>
-          </div>
-        </li>
-        <li>
-          <span class="l-step-num l-num" aria-hidden="true">٣</span>
-          <div>
-            <h3>اعمل من جدولك وموقعك</h3>
-            <p>يُضاف الصف فوراً إلى جدولك للبحث والطباعة على <bdi dir="ltr">A4</bdi> أو التصدير إلى <bdi dir="ltr">Excel</bdi>، ويظهر على موقع مكتبك متى كانت حالته «متاح».</p>
-          </div>
-        </li>
-      </ol>
-
-      <div class="l-section-cta-row">
-        <a class="btn primary big" href="/login">
-          <span>اربط واتساب أو تيليجرام الآن</span>
-          <svg class="l-btn-arrow" viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M13 4l-6 6 6 6"/>
-          </svg>
-        </a>
-        <button class="btn l-btn-sm" type="button" id="replayTgBtn">
-          <svg viewBox="0 0 18 18" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M3.5 9a5.5 5.5 0 1 0 1.4-3.7L3.5 6.8"/>
-            <path d="M3.5 3.5v3.3h3.3"/>
-          </svg>
-          <span>إعادة عرض المحادثة</span>
-        </button>
-      </div>
-    </div>
-
-    <div class="l-tg-stage">
-      <div class="l-bot-switcher-bar">
-        <span class="l-bot-switcher-label">اختر تطبيق المحادثة:</span>
-        <div class="l-bot-tabs" id="botTabs" role="tablist" aria-label="اختر قناة البوت">
-          <span class="l-tab-glider" aria-hidden="true"></span>
-          <button class="l-bot-tab is-active" type="button" role="tab" aria-selected="true" data-channel="whatsapp">واتساب</button>
-          <button class="l-bot-tab" type="button" role="tab" aria-selected="false" data-channel="telegram">تيليجرام</button>
-        </div>
-      </div>
-
-      <div class="l-tg-phone is-whatsapp" id="tgPhone" role="img" aria-label="محادثة توضيحية مع بوت AQRGO على واتساب وتيليجرام تُظهر رسالة عمارة في حي الخليج، ثم بطاقة الحقول المستخرجة كاملة مع المصعد، وزرَي حفظ وتعديل، وتأكيد الحفظ في الجدول">
-        <div class="l-tg-head" aria-hidden="true">
-          <div class="l-tg-avatar">{% include "logo_mark.html" %}</div>
-          <div>
-            <div class="l-tg-title" id="tgChannelTitle" dir="ltr">AQRGO · WhatsApp</div>
-            <div class="l-tg-sub" id="tgStatus">حساب أعمال موثّق · متصل</div>
-          </div>
-        </div>
-
-        <div class="l-tg-messages" aria-hidden="true">
-          <div class="l-tg-msg is-out" data-tg-step="1">
-            <span class="l-tg-forwarded" id="tgForwarded">
-              <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 4L13.5 8l-4 4"/><path d="M13 8H6.5A3.5 3.5 0 0 0 3 11.5V12"/></svg>
-              <span>مُعاد توجيهها</span>
-            </span>
-            <p>عمارة للبيع حي الخليج 7 شقق دورين ونص مصعد، دخل 600 ألف، السعر 7.2 مليون</p>
-            <span class="l-tg-time l-num">11:42 ص</span>
-          </div>
-
-          <div class="l-tg-typing" id="tgTyping" hidden>
-            <span></span><span></span><span></span>
-          </div>
-
-          <div class="l-tg-msg is-in" data-tg-step="2">
-            <div class="l-tg-card-title">عمارة للبيع</div>
-            <dl class="l-tg-fields">
-              <div><dt>الموقع</dt><dd>حي الخليج</dd></div>
-              <div><dt>التكوين</dt><dd class="l-num">دورين ونص · 7 شقق · مصعد</dd></div>
-              <div><dt>الدخل</dt><dd class="l-num">600 ألف سنوياً</dd></div>
-              <div><dt>السعر</dt><dd class="l-num">7.2 مليون ريال</dd></div>
-            </dl>
-            <div class="l-tg-inline-btns">
-              <span class="l-tg-btn is-confirm" id="tgConfirmBtn">
-                <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M3 8.5l3 3 7-7"/>
-                </svg>
-                <span>حفظ في الجدول</span>
-              </span>
-              <span class="l-tg-btn">
-                <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M11.5 2.5l2 2-7.5 7.5-2.8.8.8-2.8 7.5-7.5Z"/>
-                </svg>
-                <span>تعديل</span>
-              </span>
-            </div>
-          </div>
-
-          <div class="l-tg-msg is-saved" data-tg-step="3">
-            <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M3 8.5l3 3 7-7"/>
-            </svg>
-            <span>تم الحفظ في جدولك · صف رقم 42</span>
-          </div>
-        </div>
-      </div>
-    </div>
+<section class="lsec" id="how">
+ <div class="lwrap">
+  <div class="lhead" data-r><h2>كيف يشتغل AQRGO</h2><p>ثلاث خطوات من رسالة مبعثرة إلى صف تقدر تبحث فيه وتطبعه وترسله.</p></div>
+  <div class="lhow">
+   <div class="lsteps">
+    <div class="lstep on" data-n="1"><div class="n">١</div><h3>أرسل العرض كما هو.</h3><p>أعد توجيه رسالة الوسيط لبوت AQRGO على واتساب، أو الصقها في تيليجرام. ما يهم الترتيب ولا الإملاء.</p></div>
+    <div class="lstep" data-n="2"><div class="n">٢</div><h3>نطلع لك البيانات.</h3><p>الذكاء الاصطناعي يقرأ النص العربي ويوزعه على الأعمدة: نوع العرض، الحي، المخطط، القطعة، المساحة والسعر.</p></div>
+    <div class="lstep" data-n="3"><div class="n">٣</div><h3>تأكد.. وينزل في جدولك.</h3><p>تراجع الصف وتعدل لو تبي، وبعد التأكيد يظهر في جدولك فورًا على الويب والجوال وسطح المكتب.</p></div>
+   </div>
+   <div class="lstage liquid" id="lstage" data-step="1" aria-hidden="true">
+    <div class="scene s1"><div class="lcard">
+     <div class="chat-h">{% include "logo_mark.html" %}<div><b>بوت AQRGO</b><small>متصل</small></div></div>
+     <div class="chat-b"><div class="bub" id="typed"></div><div class="bub bot" id="botr">وصل! أرتّبه لك الحين…</div></div>
+    </div></div>
+    <div class="scene s2"><div class="lcard win">
+     <div class="dots"><i></i><i></i><i></i></div>
+     <div class="wheel">
+      <svg viewBox="0 0 540 330">
+       <defs>
+        <linearGradient id="arcg" x1="0" x2="1"><stop offset="0" stop-color="#c3b1f6" stop-opacity="0"/><stop offset=".5" stop-color="#a68bef"/><stop offset="1" stop-color="#c3b1f6" stop-opacity="0"/></linearGradient>
+        <radialGradient id="nodeg" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#d5c8fb"/></radialGradient>
+        <radialGradient id="nodeA" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#efeafd"/><stop offset="1" stop-color="#a68bef"/></radialGradient>
+        <filter id="mblur" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur id="mbs" stdDeviation="0 0"/></filter>
+       </defs>
+       <circle cx="270" cy="300" r="210" fill="none" stroke="url(#arcg)" stroke-width="5"/>
+       <g id="wnodes" filter="url(#mblur)"></g>
+       <circle cx="270" cy="90" r="74" fill="none" stroke="#6c4fd8" stroke-width="3" class="wring" id="wring"/>
+      </svg>
+     </div>
+     <div class="wout" id="wout"><small id="wk">نوع العرض</small><b id="wv">أرض للبيع</b></div>
+     <div class="wprog"><span id="wn">1 من 6</span><span class="wbar"><i id="wbar"></i></span></div>
+    </div></div>
+    <div class="scene s3"><div class="lcard" style="max-width:460px">
+     <table class="mini"><thead><tr><th>العرض</th><th>الحي</th><th>المساحة</th><th>الحالة</th></tr></thead>
+     <tbody><tr class="new"><td>أرض للبيع</td><td>الملقا</td><td>625 م²</td><td><span class="pill available">متاح</span></td></tr>
+     <tr><td>فيلا للبيع</td><td>النرجس</td><td>360 م²</td><td><span class="pill reserved">محجوز</span></td></tr>
+     <tr><td>عمارة</td><td>الخليج</td><td>900 م²</td><td><span class="pill sold">مباع</span></td></tr></tbody></table>
+     <div class="done"><svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="12" fill="none" stroke="currentColor" stroke-width="2"/><path d="m9 14.5 3.5 3.5 6.5-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>انحفظ في جدولك</span></div>
+    </div></div>
+   </div>
   </div>
+ </div>
 </section>
 
-<section class="l-section l-site-section" id="site">
-  <div class="l-container l-split-grid l-split-reverse">
-    <div class="l-split-copy">
-      <h2>موقع لمكتبك، يتحدث تلقائياً من جدولك</h2>
-      <p class="l-section-lede">اختر اسماً واحصل على صفحة لمكتبك على النطاق <bdi dir="ltr">name.aqrgo.com</bdi>؛ كل عرض حالته «متاح» يظهر فيها تلقائياً، وكل عرض تبيعه يختفي منها فور تحديث الجدول.</p>
-
-      <ul class="l-detail-list">
-        <li>
-          <span class="l-detail-icon" aria-hidden="true">
-            <svg viewBox="0 0 18 18" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M9 2.2l5.8 2.2v4.3c0 3.5-2.4 6.2-5.8 7.1-3.4-.9-5.8-3.6-5.8-7.1V4.4L9 2.2Z"/>
-              <path d="M6.5 9l1.7 1.7 3.5-3.6"/>
-            </svg>
-          </span>
-          <div><strong>رخصة فال ظاهرة.</strong> رقم رخصتك في أعلى الصفحة وفي قسم التوثيق الخاص بالمكتب.</div>
-        </li>
-        <li>
-          <span class="l-detail-icon" aria-hidden="true">
-            <svg viewBox="0 0 18 18" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M3.5 14.5l1-3.4a6 6 0 1 1 2.4 2.4l-3.4 1Z"/>
-            </svg>
-          </span>
-          <div><strong>زر واتساب لكل عرض.</strong> العميل يراسلك على العرض نفسه برسالة جاهزة ومحددة.</div>
-        </li>
-        <li>
-          <span class="l-detail-icon" aria-hidden="true">
-            <svg viewBox="0 0 18 18" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-              <rect x="4" y="8" width="10" height="7" rx="1.8"/>
-              <path d="M6.3 8V6a2.7 2.7 0 0 1 5.4 0v2"/>
-            </svg>
-          </span>
-          <div><strong>خصوصية الأطراف.</strong> لا يظهر المالك ولا المشتري ولا الوسيط ولا رقم القطعة للزوار أبداً.</div>
-        </li>
-      </ul>
-    </div>
-
-    <div class="l-browser-stage">
-      <div class="l-sync-demo-bar">
-        <span class="l-sync-demo-label">جرّب التزامن التلقائي من الجدول:</span>
-        <button class="l-sync-toggle" id="siteSyncToggle" type="button" aria-pressed="false">
-          <span class="l-status-dot" aria-hidden="true"></span>
-          <span id="siteSyncText">أرض الملقا: متاح (اضغط لتحويلها إلى «مباع»)</span>
-        </button>
-      </div>
-
-      <div class="l-browser-frame" role="img" aria-label="معاينة صفحة مكتب عقاري على alnukhba.aqrgo.com تعرض رخصة فال في الأعلى، وبطاقتَي عرض لكل منهما زر واتساب خاص به، مع شريط يؤكد إخفاء بيانات الأطراف ورقم القطعة">
-        <div class="l-browser-chrome" aria-hidden="true">
-          <div class="l-browser-dots"><span></span><span></span><span></span></div>
-          <div class="l-browser-url" dir="ltr">alnukhba.aqrgo.com</div>
-          <span class="l-browser-sample-pill" id="browserSyncBadge">متزامن الآن</span>
-        </div>
-
-        <div class="l-browser-body" aria-hidden="true">
-          <div class="l-office-top">
-            <span class="l-fal-badge">
-              <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M3 8.5l3 3 7-7"/>
-              </svg>
-              <span>وسيط عقاري مرخّص · فال <bdi class="l-num" dir="ltr">1200000000</bdi></span>
-            </span>
-            <span class="l-office-sub">مكتب النخبة العقاري</span>
-          </div>
-
-          <div class="l-office-headline">نبيع ونؤجر العقارات في شمال الرياض</div>
-
-          <div class="l-office-cards" id="officeCards">
-            <div class="l-office-card" id="malqaOfficeCard">
-              <div class="l-office-card-meta">
-                <span class="l-office-kind">أرض للبيع</span>
-                <span class="l-office-area l-num">625م² · شمالية</span>
-              </div>
-              <div class="l-office-district">حي الملقا</div>
-              <div class="l-office-price l-num">على السوم</div>
-              <span class="l-wa-btn">
-                <svg viewBox="0 0 18 18" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M3.5 14.5l1-3.4a6 6 0 1 1 2.4 2.4l-3.4 1Z"/>
-                </svg>
-                <span>اسأل عن العرض عبر واتساب</span>
-              </span>
-            </div>
-
-            <div class="l-office-card" id="narjisOfficeCard">
-              <div class="l-office-card-meta">
-                <span class="l-office-kind">فيلا للإيجار</span>
-                <span class="l-office-area l-num">375م² · 5 غرف</span>
-              </div>
-              <div class="l-office-district">حي النرجس</div>
-              <div class="l-office-price l-num">120 ألف سنوياً</div>
-              <span class="l-wa-btn">
-                <svg viewBox="0 0 18 18" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M3.5 14.5l1-3.4a6 6 0 1 1 2.4 2.4l-3.4 1Z"/>
-                </svg>
-                <span>اسأل عن العرض عبر واتساب</span>
-              </span>
-            </div>
-          </div>
-
-          <div class="l-privacy-strip">
-            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-              <rect x="3.5" y="7" width="9" height="6.5" rx="1.5"/>
-              <path d="M5.5 7V5.3a2.5 2.5 0 0 1 5 0V7"/>
-            </svg>
-            <span id="privacyStripText">مخفي تلقائياً عن الزوار: المالك · المشتري · الوسيط · رقم القطعة</span>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
+<section class="lsec">
+ <div class="lhead lwrap" data-r><h2>في كل مكان تشتغل فيه.</h2><p>نفس الجدول، محدّث لحظيًا، على كل أجهزتك.</p></div>
+ <div class="conv" data-r><div class="track" id="t1"></div><div class="track r" id="t2"></div></div>
 </section>
 
-<section class="l-section l-features-section" id="features">
-  <div class="l-container">
-    <div class="l-section-head">
-      <div>
-        <h2>مصمم لتفاصيل السوق العقاري</h2>
-        <p class="l-section-lede">أدوات يومية مبنية على طريقة عمل المكاتب والوسطاء، بدون تعقيد أنظمة المبيعات العامة.</p>
-      </div>
-    </div>
-
-    <div class="l-bento-grid">
-      <article class="l-tile l-tile-dark l-tile-wide">
-        <div class="l-tile-copy">
-          <h3>كل التفاصيل في عمودها</h3>
-          <p>المخطط والقطعة والمساحة والواجهات والسعر، وأيضاً الغرف ودورات المياه والأدوار والوحدات والدخل والعقود.</p>
-        </div>
-        <div class="l-chip-cloud" aria-hidden="true">
-          <span>المخطط</span>
-          <span>القطعة</span>
-          <span>المساحة</span>
-          <span>الواجهات</span>
-          <span>الغرف</span>
-          <span>الأدوار</span>
-          <span>الوحدات</span>
-          <span>الدخل</span>
-          <span>العقود</span>
-        </div>
-      </article>
-
-      <article class="l-tile l-tile-soft">
-        <div class="l-tile-copy">
-          <h3>هجري وميلادي</h3>
-          <p>كل عرض يحمل يومه وتاريخه بالتقويمين تلقائياً لسهولة المتابعة والأرشفة.</p>
-        </div>
-        <div class="l-calendar-artifact" aria-hidden="true">
-          <div class="l-cal-row">
-            <span class="l-cal-label">هجري</span>
-            <strong class="l-num">٢١ جمادى الآخرة ١٤٤٨ هـ</strong>
-          </div>
-          <div class="l-cal-row">
-            <span class="l-cal-label">ميلادي</span>
-            <strong class="l-num">2026 / 12 / 02</strong>
-          </div>
-        </div>
-      </article>
-
-      <article class="l-tile l-tile-surface">
-        <div class="l-tile-copy">
-          <h3>بحث فوري وتصدير</h3>
-          <p>اكتب رقم مخطط أو حياً أو جوالاً فيتصفى الجدول وأنت تكتب، ثم اطبعه على <bdi dir="ltr">A4</bdi> أو صدّره إلى <bdi dir="ltr">Excel</bdi>&rlm;.</p>
-        </div>
-        <div class="l-search-artifact" aria-hidden="true">
-          <span class="l-mini-query">مخطط 2456</span>
-          <span class="l-mini-result l-num">3 عروض مطابقة</span>
-        </div>
-      </article>
-
-      <article class="l-tile l-tile-accent l-tile-wide">
-        <div class="l-tile-copy">
-          <h3>بياناتك لك وحدك</h3>
-          <p>لكل حساب جدوله الخاص وبوت واتساب وتيليجرام مربوط به وحده، والدخول محمي بحساب <bdi dir="ltr">Google</bdi> أو برمز وصول مباشر إلى بريدك.</p>
-        </div>
-        <div class="l-isolation-artifact" aria-hidden="true">
-          <span>حسابك</span>
-          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5L5.5 8 10 12.5"/></svg>
-          <span>واتساب وتيليجرام</span>
-          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5L5.5 8 10 12.5"/></svg>
-          <span>جدولك</span>
-        </div>
-      </article>
-    </div>
+<section class="lsec" id="features">
+ <div class="lwrap">
+  <div class="lhead" data-r><h2>كل اللي يحتاجه مكتبك.. بدون تعقيد.</h2></div>
+  <div class="bento">
+   <div class="tile t1 liquid" data-r><h3>موقع خاص لمكتبك</h3><p>اختر العروض اللي تبيها تظهر، ونسوي لك صفحة عامة على اسمك تشاركها مع عملائك.</p>
+    <div class="browser"><div class="bar"><i></i><i></i><i></i><span>yourname.aqrgo.com</span></div><div class="site-mock"><div></div><div></div><div></div></div><div class="follow" aria-hidden="true"><span class="btn">شوف موقعك</span></div></div></div>
+   <div class="tile t2 liquid" data-r style="--s:1"><h3>التاريخ بتقويمين</h3><p>كل عرض مؤرخ هجري وميلادي.</p><div class="flip"><span id="hij">الهجري</span><span id="greg">الميلادي</span></div></div>
+   <div class="tile t3 liquid" data-r style="--s:2"><h3>حالة كل عرض</h3><p>غيّرها بضغطة من الجدول أو البوت.</p><div class="cycle"><span class="pill available">متاح</span><span class="pill reserved">محجوز</span><span class="pill sold">مباع</span></div></div>
+   <div class="tile t4 liquid" data-r style="--s:3"><h3>بحث فوري</h3><p>اكتب رقم مخطط أو اسم حي، والجدول يتصفى وأنت تكتب.</p><div class="lsq" aria-hidden="true"><i style="--i:0"></i><i style="--i:1"></i><i style="--i:2"></i><i style="--i:3"></i><i style="--i:4"></i></div></div>
+   <div class="tile t5 liquid" data-r style="--s:4"><h3>دخول بدون كلمة مرور</h3><p>Google أو Apple أو رمز يوصل بريدك، وكلها توصلك لنفس الحساب.</p></div>
   </div>
+ </div>
 </section>
 
-<section class="l-section l-final-section">
-  <div class="l-container">
-    <div class="l-final-banner">
-      <div class="l-final-copy">
-        <h2>جرّبه على آخر عرض وصلك</h2>
-        <p>سجّل بحساب <bdi dir="ltr">Google</bdi> أو برمز على بريدك، واربط واتساب أو تيليجرام لتُرتّب أول عرض خلال دقيقة.</p>
-      </div>
-      <div class="l-final-actions">
-        <a class="btn big light" href="/login">ابدأ الآن</a>
-        <a class="btn big l-btn-ghost-dark" href="#hero-demo">أو جرّبه بالأعلى بدون تسجيل</a>
-      </div>
-    </div>
+<section class="lsec" id="faq">
+ <div class="lwrap">
+  <div class="lhead" data-r><h2>إجابات مباشرة.</h2><p>كيف يوصل العرض، وش يصير لبياناتك، وكيف تبدأ.</p></div>
+  <div class="lfaq" data-r>
+   <div class="q"><button type="button" aria-expanded="false" aria-controls="fa0">كيف أرسل العرض؟<svg aria-hidden="true"><use href="#i-plus"/></svg></button><div class="a" id="fa0"><div><p>أعد توجيه رسالة الوسيط لبوت AQRGO على واتساب، أو الصقها في بوت تيليجرام. وتقدر تضيف العرض يدويًا من الجدول.</p></div></div></div>
+   <div class="q"><button type="button" aria-expanded="false" aria-controls="fa1">هل لازم أكتب العرض بصيغة معينة؟<svg aria-hidden="true"><use href="#i-plus"/></svg></button><div class="a" id="fa1"><div><p>لا. انسخ الرسالة كما هي. الذكاء الاصطناعي يقرأ العربي العامي ويوزع البيانات على الأعمدة، وأنت تراجع قبل الحفظ.</p></div></div></div>
+   <div class="q"><button type="button" aria-expanded="false" aria-controls="fa2">مين يشوف عروضي؟<svg aria-hidden="true"><use href="#i-plus"/></svg></button><div class="a" id="fa2"><div><p>أنت فقط. كل حساب له جدوله الخاص، وما يظهر شي للعامة إلا العروض اللي تختارها لموقع مكتبك.</p></div></div></div>
+   <div class="q"><button type="button" aria-expanded="false" aria-controls="fa3">كيف أسجل دخول؟<svg aria-hidden="true"><use href="#i-plus"/></svg></button><div class="a" id="fa3"><div><p>بحساب Google أو Apple، أو برمز من 6 أرقام يوصلك على بريدك. كلها توصلك لنفس الحساب.</p></div></div></div>
+   <div class="q"><button type="button" aria-expanded="false" aria-controls="fa4">أقدر أستخدمه من الجوال؟<svg aria-hidden="true"><use href="#i-plus"/></svg></button><div class="a" id="fa4"><div><p>نعم، فيه تطبيق للآيفون وتطبيق لسطح المكتب، والموقع يشتغل على أي جوال.</p></div></div></div>
   </div>
+ </div>
+</section>
+
+<section class="lsec">
+ <div class="lwrap">
+  <div class="lband liquid" data-r>
+   <h2>جدولك جاهز خلال دقيقة.</h2>
+   <p>سجّل بحساب Google، اربط البوت، وأرسل أول عرض.</p>
+   <div class="row"><a class="btn dark" href="/login">ابدأ الآن <svg width="16" height="16" aria-hidden="true"><use href="#i-arr"/></svg></a><a class="btn" href="#how">كيف يشتغل</a></div>
+  </div>
+ </div>
 </section>
 {% endblock %}
 
 {% block footer %}
-<footer class="l-site-footer">
-  <div class="l-container l-footer-inner">
-    <div class="l-footer-brand">
-      <a class="brand small" href="/">{% include "logo_mark.html" %}<span class="l-brand-text" dir="ltr"><strong>AQRGO</strong> <span>CRM</span></span></a>
-      <p class="l-footer-note">جدول عروضك العقارية من رسائل الواتساب عبر بوت واتساب وتيليجرام.</p>
-    </div>
-
-    <nav class="l-footer-nav" aria-label="روابط">
-      <a href="#ledger">الجدول</a>
-      <a href="#telegram">واتساب وتيليجرام</a>
-      <a href="#site">موقعك</a>
-      <a href="#features">المزايا</a>
-      <a href="/login">تسجيل الدخول</a>
-      <a href="/privacy">الخصوصية</a>
-    </nav>
+<footer class="lfoot">
+ <div class="lwrap">
+  <div class="lfoot-grid">
+   <div><a class="brand" href="/">{% include "logo_mark.html" %}<span class="l-brand-text" dir="ltr"><strong>AQRGO</strong> <span>CRM</span></span></a><p style="margin-top:12px;max-width:36ch">جدول عروضك العقارية من رسائل واتساب وتيليجرام.</p></div>
+   <div><h4>المنتج</h4><a href="#how">كيف يشتغل</a><a href="#features">المزايا</a><a href="#faq">الأسئلة</a></div>
+   <div><h4>الحساب</h4><a href="/login">تسجيل الدخول</a><a href="/privacy">الخصوصية</a></div>
   </div>
+  <div class="lcopy">© 2026 AQRGO</div>
+ </div>
 </footer>
 {% endblock %}
 
 {% block scripts %}{% raw %}
 <script>
-(() => {
+(function () {
   "use strict";
+  var $ = function (s) { return document.querySelector(s); };
+  var $$ = function (s) { return Array.prototype.slice.call(document.querySelectorAll(s)); };
+  var RM = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
+  document.body.classList.remove("no-js");
 
-  const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
-  const prefersReducedMotion = () => reducedMotionQuery.matches;
-  const EASE_OUT = "cubic-bezier(0.16, 1, 0.3, 1)";
+  // The logo's squares, large and faint behind the hero, falling into place.
+  var sq = [[24,0,"#c3b1f6"],[12,12,"#a68bef"],[24,12,"#a68bef"],[36,12,"#a68bef"],[0,24,"#6c4fd8"],[12,24,"#6c4fd8"],[24,24,"#6c4fd8"],[36,24,"#6c4fd8"],[48,24,"#6c4fd8"],[0,36,"#4f37b0"],[12,36,"#4f37b0"],[36,36,"#4f37b0"],[48,36,"#4f37b0"],[0,48,"#34237a"],[12,48,"#34237a"],[36,48,"#34237a"],[48,48,"#34237a"]];
+  $("#giant").innerHTML = sq.map(function (s, i) { return '<rect x="' + s[0] + '" y="' + s[1] + '" width="10" height="10" rx="1.5" fill="' + s[2] + '" style="--i:' + i + '"/>'; }).join("");
 
-  const PRESETS = {
-    malqa: {
-      raw: "للبيع أرض في حي الملقا\nمخطط 2456 قطعة 12 و 13\nالمساحة 625م شمالية شارع 20م\nالسعر على السوم · للتواصل أبو فهد 0551234870",
-      fields: {
-        type: "أرض للبيع",
-        district: "حي الملقا",
-        plan: "مخطط 2456 · ق 12 و 13",
-        area: "625م² · شمالية ش 20م",
-        price: "على السوم",
-        contact: "أبو فهد · 0551234870",
-        status: "متاح"
+  // Headline words blur in one by one.
+  var h = $("#lh1");
+  h.innerHTML = h.textContent.split(" ").map(function (w, i) { return '<span class="w" style="--d:' + i + '">' + esc(w) + "</span>"; }).join(" ");
+
+  $("#lannx").addEventListener("click", function () { $("#lann").remove(); });
+  var nav = $("#lnav");
+  var onScroll = function () { nav.classList.toggle("float", window.scrollY > 30); };
+  window.addEventListener("scroll", onScroll, { passive: true }); onScroll();
+
+  // Sample leads type themselves into the hero field.
+  var samples = ["للبيع أرض في الملقا، مخطط 2456، 625م…", "فيلا للبيع بالنرجس، شارع 15، السعر 1.9 مليون…", "عمارة في الخليج، 900م، على السوم…"];
+  var tin = $("#ltryin");
+  if (!RM) {
+    var si = 0, ci = 0, del = false;
+    (function tick() {
+      if (document.activeElement === tin || tin.value) { tin.placeholder = samples[0]; return setTimeout(tick, 1500); }
+      var s = samples[si]; tin.placeholder = s.slice(0, ci) + "|";
+      if (!del && ci < s.length) { ci++; setTimeout(tick, 55); }
+      else if (!del) { del = true; setTimeout(tick, 1600); }
+      else if (ci > 0) { ci = Math.max(0, ci - 2); setTimeout(tick, 18); }
+      else { del = false; si = (si + 1) % samples.length; setTimeout(tick, 300); }
+    })();
+  }
+
+  // Sections rise and unblur as they come into view.
+  var revealObs = new IntersectionObserver(function (es) {
+    es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add("in"); revealObs.unobserve(e.target); } });
+  }, { threshold: .15 });
+  $$("[data-r]").forEach(function (el) { revealObs.observe(el); });
+
+  // The extraction wheel: fields ride the arc into the top slot, one at a time.
+  var WF = [["نوع العرض","أرض للبيع","عرض"],["الحي","الملقا","حي"],["المخطط","2456","مخطط"],["القطعة","12","قطعة"],["المساحة","625 م²","م²"],["السعر","2,450,000","سعر"]];
+  var wg = $("#wnodes"), wring = $("#wring"), mbs = $("#mbs"), CX = 270, CY = 300, R = 210, STEP = 60;
+  wg.innerHTML = WF.map(function (f, i) { return '<g class="wnode" data-i="' + i + '"><circle r="56" fill="url(#nodeg)" stroke="#fff" stroke-width="2"/><text>' + esc(f[2]) + "</text></g>"; }).join("");
+  var wn = Array.prototype.slice.call(wg.children), wpos = 0, wanim = 0, wTimer = 0;
+  function placeW(p) {
+    wn.forEach(function (g, i) {
+      var d = ((i - p) % WF.length + WF.length) % WF.length; if (d > WF.length / 2) d -= WF.length;
+      var a = d * STEP * Math.PI / 180, x = CX + R * Math.sin(a), y = CY - R * Math.cos(a), ad = Math.abs(d);
+      var sc = Math.max(.85, 1 - ad * .15), op = ad < 1 ? 1 - ad * .5 : Math.max(0, .5 - (ad - 1) * .5);
+      g.setAttribute("transform", "translate(" + x.toFixed(1) + " " + y.toFixed(1) + ") scale(" + sc.toFixed(3) + ")");
+      g.setAttribute("opacity", op.toFixed(3));
+      g.querySelector("circle").setAttribute("fill", ad < .5 ? "url(#nodeA)" : "url(#nodeg)");
+    });
+  }
+  function showW(i) {
+    var f = WF[i], o = $("#wout");
+    $("#wk").textContent = f[0]; $("#wv").textContent = f[1];
+    o.classList.remove("in"); void o.offsetWidth; o.classList.add("in");
+    $("#wn").textContent = (i + 1) + " من " + WF.length;
+    $("#wbar").style.width = ((i + 1) / WF.length * 100) + "%";
+    wring.classList.remove("pulse"); void wring.getBBox(); wring.classList.add("pulse");
+  }
+  var ez = function (t) { return t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; };
+  function stepW() {
+    var from = wpos, to = wpos + 1, t0 = performance.now(), D = 900;
+    cancelAnimationFrame(wanim);
+    var f = function (t) {
+      var k = Math.min(1, (t - t0) / D), e = ez(k);
+      placeW(from + e);
+      mbs.setAttribute("stdDeviation", (Math.sin(k * Math.PI) * 6).toFixed(2) + " 0");
+      if (k < 1) wanim = requestAnimationFrame(f);
+      else { wpos = to; mbs.setAttribute("stdDeviation", "0 0"); showW(to % WF.length); }
+    };
+    wanim = requestAnimationFrame(f);
+  }
+  function stopW() { clearInterval(wTimer); cancelAnimationFrame(wanim); }
+  function startW() { stopW(); wpos = 0; placeW(0); showW(0); if (!RM) wTimer = setInterval(stepW, 2000); }
+  placeW(0);
+
+  // How it works: the steps drive the pinned panel.
+  var stage = $("#lstage"), typed = $("#typed"), botr = $("#botr");
+  var msg = "للبيع أرض في حي الملقا\nمخطط 2456 قطعة 12\nالمساحة 625م شمالية شارع 20م\nالسعر 2,450,000";
+  var typeT = 0;
+  function playStep(n) {
+    stage.dataset.step = n;
+    $$(".lstep").forEach(function (s) { s.classList.toggle("on", s.dataset.n == n); });
+    $$(".scene").forEach(function (s) { s.classList.remove("go"); });
+    if (n == 1) {
+      clearTimeout(typeT); botr.classList.remove("show");
+      if (RM) { typed.textContent = msg; botr.classList.add("show"); }
+      else {
+        var i = 0;
+        (function t() {
+          typed.innerHTML = esc(msg.slice(0, i)) + '<span class="cur"></span>';
+          if (i++ < msg.length) typeT = setTimeout(t, 28);
+          else { typed.textContent = msg; typeT = setTimeout(function () { botr.classList.add("show"); }, 350); }
+        })();
       }
-    },
-    khaleej: {
-      raw: "عمارة للبيع حي الخليج\n7 شقق دورين ونص + مصعد\nالمساحة 450م شارع 20م شرقي\nدخل 600 ألف · السعر 7.2 مليون · أبو راشد 0509988771",
-      fields: {
-        type: "عمارة للبيع (7 شقق · مصعد)",
-        district: "حي الخليج",
-        plan: "دورين ونص · دخل 600 ألف",
-        area: "450م² · شرقية ش 20م",
-        price: "7.2 مليون ريال",
-        contact: "أبو راشد · 0509988771",
-        status: "متاح"
-      }
-    },
-    narjis: {
-      raw: "فيلا للإيجار حي النرجس\nمخطط 3110 قطعة 84 · 5 غرف وصالة\nالمساحة 375م زاوية شمال غرب\nالسعر 120 ألف سنوياً · مكتب الراجحي 0554433221",
-      fields: {
-        type: "فيلا للإيجار (5 غرف)",
-        district: "حي النرجس",
-        plan: "مخطط 3110 · قطعة 84",
-        area: "375م² · زاوية شمال غرب",
-        price: "120 ألف سنوياً",
-        contact: "مكتب الراجحي · 0554433221",
-        status: "متاح"
-      }
-    }
-  };
-
-  const SAMPLE_LEDGER = [
-    {
-      type: "أرض للبيع",
-      subType: "سكني",
-      district: "حي الملقا",
-      plan: "مخطط 2456",
-      plot: "قطعة 12 و 13",
-      area: "625م²",
-      details: "شمالية · شارع 20م",
-      price: "على السوم",
-      contactName: "أبو فهد (مكتب)",
-      phone: "0551234870",
-      hijri: "1448/06/21 هـ",
-      greg: "2026/12/02",
-      status: "متاح"
-    },
-    {
-      type: "عمارة للبيع",
-      subType: "7 شقق · مصعد",
-      district: "حي الخليج",
-      plan: "مخطط 1890",
-      plot: "قطعة 402",
-      area: "450م²",
-      details: "دورين ونص · دخل 600 ألف",
-      price: "7.2 مليون",
-      contactName: "أبو راشد (مباشر)",
-      phone: "0509988771",
-      hijri: "1448/06/20 هـ",
-      greg: "2026/12/01",
-      status: "متاح"
-    },
-    {
-      type: "فيلا للإيجار",
-      subType: "5 غرف + صالة",
-      district: "حي النرجس",
-      plan: "مخطط 3110",
-      plot: "قطعة 84",
-      area: "375م²",
-      details: "زاوية شمال غرب",
-      price: "120 ألف / سنة",
-      contactName: "مكتب الراجحي",
-      phone: "0554433221",
-      hijri: "1448/06/19 هـ",
-      greg: "2026/11/30",
-      status: "متاح"
-    },
-    {
-      type: "أرض تجارية",
-      subType: "على طريق أنس",
-      district: "حي الياسمين",
-      plan: "مخطط 2456",
-      plot: "قطعة 305",
-      area: "900م²",
-      details: "جنوبية · شارع 36م",
-      price: "9.45 مليون",
-      contactName: "خالد العتيبي",
-      phone: "0543218890",
-      hijri: "1448/06/17 هـ",
-      greg: "2026/11/28",
-      status: "محجوز"
-    },
-    {
-      type: "دور أرضي للبيع",
-      subType: "4 غرف · مدخل سيارة",
-      district: "حي العارض",
-      plan: "مخطط 3240",
-      plot: "قطعة 118",
-      area: "312م²",
-      details: "غربية · شارع 15م",
-      price: "1.38 مليون",
-      contactName: "أبو سارة (وكيل)",
-      phone: "0567711234",
-      hijri: "1448/06/15 هـ",
-      greg: "2026/11/26",
-      status: "متاح"
-    },
-    {
-      type: "أرض للبيع",
-      subType: "سكني",
-      district: "حي حطين",
-      plan: "مخطط 2120",
-      plot: "قطعة 57",
-      area: "750م²",
-      details: "شرقية · شارع 20م",
-      price: "6.1 مليون",
-      contactName: "فهد الدوسري",
-      phone: "0534109922",
-      hijri: "1448/06/11 هـ",
-      greg: "2026/11/22",
-      status: "مباع"
-    }
-  ];
-
-  function createGlider(container) {
-    if (!container) return { move: () => {} };
-    const glider = container.querySelector(".l-tab-glider");
-    if (!glider) return { move: () => {} };
-
-    function move(target, immediate = false) {
-      if (!target) return;
-      const prevTransition = glider.style.transition;
-      if (immediate) glider.style.transition = "none";
-      glider.style.width = `${target.offsetWidth}px`;
-      glider.style.height = `${target.offsetHeight}px`;
-      glider.style.transform = `translate3d(${target.offsetLeft}px, ${target.offsetTop}px, 0)`;
-      container.classList.add("has-glider");
-      if (immediate) {
-        void glider.offsetWidth;
-        glider.style.transition = prevTransition;
-      }
-    }
-
-    const active = () => container.querySelector(".is-active");
-    requestAnimationFrame(() => move(active(), true));
-    window.addEventListener("resize", () => move(active(), true), { passive: true });
-    if (document.fonts && document.fonts.ready) {
-      document.fonts.ready.then(() => move(active(), true));
-    }
-    return { move };
+    } else { void stage.offsetWidth; $(".s" + n).classList.add("go"); }
+    if (n == 2) startW(); else stopW();
   }
+  var narrow = window.matchMedia("(max-width: 900px)").matches;
+  var stepObs = new IntersectionObserver(function (es) {
+    es.forEach(function (e) { if (e.isIntersecting) playStep(e.target.dataset.n); });
+  }, { rootMargin: narrow ? "-55% 0px -44% 0px" : "-45% 0px -45% 0px" });
+  $$(".lstep").forEach(function (s) { stepObs.observe(s); });
+  playStep(1);
 
-  function parseCustomListing(text) {
-    const clean = text.trim();
-    const typeMatch = clean.match(/(أرض|ارض|فيلا|فلة|عمارة|عماره|شقة|شقه|دور|استراحة|مزرعة|مستودع)[^\n،.]*?(للبيع|للإيجار|للايجار|تجارية|سكنية)?/);
-    const dealWord = /إيجار|ايجار|للإيجار|للايجار/.test(clean) ? "للإيجار" : "للبيع";
-    let type = "عرض عقاري";
-    if (typeMatch) {
-      const noun = typeMatch[1].replace("ارض", "أرض").replace("عماره", "عمارة").replace("شقه", "شقة").replace("فلة", "فيلا");
-      type = `${noun} ${typeMatch[2] || dealWord}`.trim();
-      if (/مصعد/.test(clean) && !type.includes("مصعد")) type += " · مصعد";
-    }
+  // Every place the table works, on a slow conveyor.
+  var chips = [["i-send","بوت تيليجرام"],["i-chat","بوت واتساب"],["i-globe","الويب"],["i-phone","آيفون"],["i-laptop","ماك"],["i-laptop","ويندوز"],["i-laptop","لينكس"],["i-globe","موقع مكتبك"],["i-grid","طباعة وتصدير Excel"]];
+  var chip = function (c) { return '<span class="chip"><svg aria-hidden="true"><use href="#' + c[0] + '"/></svg>' + esc(c[1]) + "</span>"; };
+  var a1 = chips.map(chip).join(""), a2 = chips.slice().reverse().map(chip).join("");
+  $("#t1").innerHTML = a1 + a1; $("#t2").innerHTML = a2 + a2;
 
-    const districtMatch = clean.match(/حي\s+([\u0600-\u06FF]+(?:\s+[\u0600-\u06FF]+)?)/);
-    const district = districtMatch ? `حي ${districtMatch[1].split(/\s+/).slice(0, 2).join(" ")}` : "غير محدد";
+  // Today's date in both calendars.
+  try {
+    var now = new Date();
+    $("#hij").textContent = new Intl.DateTimeFormat("ar-SA-u-ca-islamic-umalqura-nu-latn", { day: "numeric", month: "long", year: "numeric" }).format(now);
+    $("#greg").textContent = new Intl.DateTimeFormat("ar-SA-u-ca-gregory-nu-latn", { day: "numeric", month: "long", year: "numeric" }).format(now);
+  } catch (e) {}
 
-    const planMatch = clean.match(/مخطط\s*([0-9٠-٩]+)/);
-    const plotMatch = clean.match(/قطعة\s*([0-9٠-٩]+(?:\s*و\s*[0-9٠-٩]+)?)/);
-    const planParts = [];
-    if (planMatch) planParts.push(`مخطط ${planMatch[1]}`);
-    if (plotMatch) planParts.push(`ق ${plotMatch[1]}`);
-    const plan = planParts.length ? planParts.join(" · ") : "يُستكمل عند المراجعة";
-
-    const areaMatch = clean.match(/([0-9٠-٩]+)\s*م(?:²|2)?/);
-    const dirMatch = clean.match(/(شمالية|جنوبية|شرقية|غربية|شمال غرب|شمال شرق|جنوب غرب|جنوب شرق|زاوية)/);
-    const streetMatch = clean.match(/شارع\s*([0-9٠-٩]+)\s*م?/);
-    const areaParts = [];
-    if (areaMatch) areaParts.push(`${areaMatch[1]}م²`);
-    if (dirMatch) areaParts.push(dirMatch[1]);
-    if (streetMatch) areaParts.push(`ش ${streetMatch[1]}م`);
-    const area = areaParts.length ? areaParts.join(" · ") : "حسب النص";
-
-    let price = "غير مذكور";
-    if (/على السوم|السوم/.test(clean)) {
-      price = "على السوم";
-    } else {
-      const priceMatch = clean.match(/(?:السعر|حد|بـ|بقيمة)\s*([0-9٠-٩.,]+\s*(?:مليون|ألف|الف|ريال)?(?:\s*سنوياً)?)/);
-      if (priceMatch) price = priceMatch[1].trim();
-    }
-
-    const phoneMatch = clean.match(/([0٠][5٥][0-9٠-٩]{8})/);
-    const contactMatch = clean.match(/(?:للتواصل|تواصل|أبو|ابو|مكتب)\s*([\u0600-\u06FF]+(?:\s+[\u0600-\u06FF]+)?)/);
-    let contact = "بدون رقم مرفق";
-    if (phoneMatch && contactMatch) {
-      contact = `${contactMatch[0].replace(/^للتواصل\s*/, "").trim()} · ${phoneMatch[1]}`;
-    } else if (phoneMatch) {
-      contact = phoneMatch[1];
-    }
-
-    return { type, district, plan, area, price, contact, status: "متاح" };
-  }
-
-  let activePreset = "malqa";
-  const demoInput = document.getElementById("demoInput");
-  const demoInputWrap = document.getElementById("demoInputWrap");
-  const demoBridge = document.getElementById("demoBridge");
-  const resetDemoBtn = document.getElementById("resetDemoBtn");
-  const presetTabsEl = document.getElementById("presetTabs");
-  const presetTabs = document.querySelectorAll(".l-preset-tab");
-  const parsedCells = Array.from(document.querySelectorAll("#parsedGrid .l-parsed-cell"));
-  const presetGlider = createGlider(presetTabsEl);
-  let intakeTimers = [];
-
-  function clearIntakeTimers() {
-    intakeTimers.forEach(clearTimeout);
-    intakeTimers = [];
-  }
-
-  function animateIntakeSweep(fullSweep = true) {
-    clearIntakeTimers();
-    if (fullSweep && !prefersReducedMotion()) {
-      demoInputWrap.classList.remove("is-scanning");
-      demoBridge.classList.remove("is-pulsing");
-      void demoInputWrap.offsetWidth;
-      demoInputWrap.classList.add("is-scanning");
-      demoBridge.classList.add("is-pulsing");
-      intakeTimers.push(setTimeout(() => {
-        demoInputWrap.classList.remove("is-scanning");
-        demoBridge.classList.remove("is-pulsing");
-      }, 520));
-    }
-
-    parsedCells.forEach((cell, idx) => {
-      cell.classList.remove("is-snapping");
-      cell.style.animationDelay = "";
-      void cell.offsetWidth;
-      const delay = prefersReducedMotion() ? 0 : Math.min(idx * 38, 200);
-      cell.style.animationDelay = `${delay}ms`;
-      cell.classList.add("is-snapping");
-      intakeTimers.push(setTimeout(() => {
-        cell.classList.remove("is-snapping");
-        cell.style.animationDelay = "";
-      }, 460 + delay));
-    });
-  }
-
-  function renderParsedFields(fields, animate = false, fullSweep = true) {
-    document.getElementById("outType").textContent = fields.type;
-    document.getElementById("outDistrict").textContent = fields.district;
-    document.getElementById("outPlan").textContent = fields.plan;
-    document.getElementById("outArea").textContent = fields.area;
-    document.getElementById("outPrice").textContent = fields.price;
-    document.getElementById("outStatus").textContent = fields.status;
-
-    const contactEl = document.getElementById("outContact");
-    const parts = fields.contact.split("·");
-    if (parts.length === 2) {
-      const bdi = document.createElement("bdi");
-      bdi.dir = "ltr";
-      bdi.textContent = parts[1].trim();
-      contactEl.replaceChildren(document.createTextNode(`${parts[0].trim()} · `), bdi);
-    } else {
-      contactEl.textContent = fields.contact;
-    }
-    if (animate) animateIntakeSweep(fullSweep);
-  }
-
-  function applyPreset(key, animate = true) {
-    activePreset = key;
-    const preset = PRESETS[key];
-    if (!preset) return;
-    demoInput.value = preset.raw;
-    renderParsedFields(preset.fields, animate, true);
-    presetTabs.forEach((tab) => {
-      const selected = tab.dataset.preset === key;
-      tab.classList.toggle("is-active", selected);
-      tab.setAttribute("aria-selected", String(selected));
-      if (selected) presetGlider.move(tab);
-    });
-  }
-
-  presetTabs.forEach((tab) => tab.addEventListener("click", () => applyPreset(tab.dataset.preset, true)));
-
-  let inputDebounce = null;
-  demoInput.addEventListener("input", () => {
-    const preset = PRESETS[activePreset];
-    const fields = preset && demoInput.value.trim() === preset.raw.trim()
-      ? preset.fields
-      : parseCustomListing(demoInput.value);
-    renderParsedFields(fields, false);
-    clearTimeout(inputDebounce);
-    inputDebounce = setTimeout(() => animateIntakeSweep(false), 140);
+  // A pill that follows the pointer over the website mock-up.
+  $$(".browser").forEach(function (b) {
+    var f = b.querySelector(".follow");
+    b.addEventListener("pointermove", function (e) { var r = b.getBoundingClientRect(); f.style.transform = "translate(" + (e.clientX - r.left) + "px," + (e.clientY - r.top) + "px)"; f.classList.add("on"); });
+    b.addEventListener("pointerleave", function () { f.classList.remove("on"); });
+    b.addEventListener("click", function () { location.href = "/login"; });
   });
 
-  resetDemoBtn.addEventListener("click", () => applyPreset(activePreset, true));
-  if (!prefersReducedMotion()) setTimeout(() => animateIntakeSweep(true), 360);
-
-  const ledgerBody = document.getElementById("ledgerBody");
-  const ledgerSearch = document.getElementById("ledgerSearch");
-  const ledgerEmpty = document.getElementById("ledgerEmpty");
-  const ledgerSummary = document.getElementById("ledgerSummary");
-  const ledgerFeedback = document.getElementById("ledgerFeedback");
-  const filterGroupEl = document.getElementById("filterGroup");
-  const filterPills = document.querySelectorAll(".l-filter-pill");
-  const filterGlider = createGlider(filterGroupEl);
-  let activeFilter = "all";
-  let hasRenderedLedgerOnce = false;
-
-  function statusClass(status) {
-    if (status === "متاح") return "is-available";
-    if (status === "محجوز") return "is-reserved";
-    return "is-sold";
-  }
-
-  function getFilteredRows() {
-    const q = (ledgerSearch.value || "").trim().toLowerCase();
-    return SAMPLE_LEDGER.filter((row) => {
-      if (activeFilter !== "all" && row.status !== activeFilter) return false;
-      if (!q) return true;
-      const hay = `${row.type} ${row.subType} ${row.district} ${row.plan} ${row.plot} ${row.area} ${row.details} ${row.price} ${row.contactName} ${row.phone}`.toLowerCase();
-      return hay.includes(q);
+  // FAQ: one tap opens, smoothly.
+  $$(".q button").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var q = b.parentElement, o = !q.hasAttribute("open");
+      q.toggleAttribute("open", o); b.setAttribute("aria-expanded", o);
     });
-  }
-
-  function renderLedger(animateRows = false) {
-    const rows = getFilteredRows();
-    const shouldAnimate = animateRows && hasRenderedLedgerOnce && !prefersReducedMotion();
-
-    ledgerBody.innerHTML = rows.map((r, i) => `
-      <tr class="${shouldAnimate ? "row-enter" : ""}" style="${shouldAnimate ? `animation-delay:${Math.min(i * 30, 150)}ms` : ""}">
-        <td data-label="نوع العرض">
-          <span class="l-cell-primary">${r.type}</span>
-          <span class="l-cell-sub">${r.subType}</span>
-        </td>
-        <td data-label="الحي"><span class="l-cell-primary">${r.district}</span></td>
-        <td data-label="المخطط / القطعة" class="l-num">
-          <span class="l-cell-primary">${r.plan}</span>
-          <span class="l-cell-sub">${r.plot}</span>
-        </td>
-        <td data-label="المساحة والتفاصيل" class="l-num">
-          <span class="l-cell-primary">${r.area}</span>
-          <span class="l-cell-sub">${r.details}</span>
-        </td>
-        <td data-label="السعر" class="l-num"><span class="l-cell-price">${r.price}</span></td>
-        <td data-label="التواصل (خاص)" class="l-num">
-          <span class="l-cell-primary">${r.contactName}</span>
-          <span class="l-cell-sub"><bdi dir="ltr">${r.phone}</bdi></span>
-        </td>
-        <td data-label="التاريخ" class="l-num">
-          <span class="l-cell-primary">${r.hijri}</span>
-          <span class="l-cell-sub">${r.greg}</span>
-        </td>
-        <td data-label="الحالة">
-          <span class="l-status-pill ${statusClass(r.status)}">
-            <span class="l-status-dot" aria-hidden="true"></span>
-            <span>${r.status}</span>
-          </span>
-        </td>
-      </tr>`).join("");
-
-    hasRenderedLedgerOnce = true;
-    ledgerEmpty.hidden = rows.length > 0;
-    ledgerSummary.textContent = `عرض ${rows.length} من ${SAMPLE_LEDGER.length} عروض`;
-  }
-
-  filterPills.forEach((pill) => {
-    pill.addEventListener("click", () => {
-      activeFilter = pill.dataset.filter;
-      filterPills.forEach((p) => p.classList.toggle("is-active", p === pill));
-      filterGlider.move(pill);
-      renderLedger(true);
-    });
-  });
-
-  ledgerSearch.addEventListener("input", () => renderLedger(true));
-
-  document.getElementById("clearLedgerSearch").addEventListener("click", () => {
-    ledgerSearch.value = "";
-    activeFilter = "all";
-    filterPills.forEach((p) => {
-      const isAll = p.dataset.filter === "all";
-      p.classList.toggle("is-active", isAll);
-      if (isAll) filterGlider.move(p);
-    });
-    renderLedger(true);
-    ledgerSearch.focus();
-  });
-
-  function showLedgerNotice(msg) {
-    ledgerFeedback.textContent = msg;
-    ledgerFeedback.hidden = false;
-    if (!prefersReducedMotion() && ledgerFeedback.animate) {
-      ledgerFeedback.animate(
-        [{ opacity: 0, transform: "translateY(-4px)" }, { opacity: 1, transform: "translateY(0)" }],
-        { duration: 220, easing: EASE_OUT }
-      );
-    }
-    clearTimeout(showLedgerNotice._t);
-    showLedgerNotice._t = setTimeout(() => { ledgerFeedback.hidden = true; }, 4000);
-  }
-
-  document.getElementById("exportCsvBtn").addEventListener("click", () => {
-    const rows = getFilteredRows();
-    const header = ["نوع العرض", "الحي", "المخطط", "القطعة", "المساحة", "التفاصيل", "السعر", "التواصل", "الجوال", "هجري", "ميلادي", "الحالة"];
-    const lines = [
-      header.join(","),
-      ...rows.map((r) =>
-        [r.type, r.district, r.plan, r.plot, r.area, r.details, r.price, r.contactName, r.phone, r.hijri, r.greg, r.status]
-          .map((v) => `"${String(v).replace(/"/g, '""')}"`)
-          .join(",")
-      )
-    ];
-    const blob = new Blob(["\uFEFF" + lines.join("\n")], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "aqrgo-sample-listings.csv";
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-    showLedgerNotice(`تم تصدير ${rows.length} عروض بصيغة CSV متوافقة مع Excel.`);
-  });
-
-  document.getElementById("printPreviewBtn").addEventListener("click", () => {
-    showLedgerNotice("في حسابك الفعلي يُنسّق الجدول تلقائياً لورق A4 أفقي جاهز للطباعة أو الحفظ كملف PDF.");
-  });
-
-  renderLedger(false);
-
-  const tgPhone = document.getElementById("tgPhone");
-  const tgTyping = document.getElementById("tgTyping");
-  const tgStatus = document.getElementById("tgStatus");
-  const tgChannelTitle = document.getElementById("tgChannelTitle");
-  const tgConfirmBtn = document.getElementById("tgConfirmBtn");
-  const replayTgBtn = document.getElementById("replayTgBtn");
-  const botTabsEl = document.getElementById("botTabs");
-  const botTabs = document.querySelectorAll(".l-bot-tab");
-  const botGlider = createGlider(botTabsEl);
-  const tgStep1 = tgPhone?.querySelector('[data-tg-step="1"]');
-  const tgStep2 = tgPhone?.querySelector('[data-tg-step="2"]');
-  const tgStep3 = tgPhone?.querySelector('[data-tg-step="3"]');
-  let activeBotChannel = "whatsapp";
-  let tgTimers = [];
-  let tgHasAutoPlayed = false;
-
-  const CHANNEL_META = {
-    whatsapp: { title: "AQRGO · WhatsApp", idle: "حساب أعمال موثّق · متصل" },
-    telegram: { title: "AQRGO Bot", idle: "بوت عروضك العقارية" }
-  };
-
-  function setBotChannel(channel, replay = true) {
-    activeBotChannel = channel;
-    tgPhone?.classList.toggle("is-whatsapp", channel === "whatsapp");
-    if (tgChannelTitle) tgChannelTitle.textContent = CHANNEL_META[channel].title;
-    if (tgStatus) tgStatus.textContent = CHANNEL_META[channel].idle;
-    botTabs.forEach((tab) => {
-      const selected = tab.dataset.channel === channel;
-      tab.classList.toggle("is-active", selected);
-      tab.setAttribute("aria-selected", String(selected));
-      if (selected) botGlider.move(tab);
-    });
-    if (replay) playTelegramSequence();
-  }
-
-  botTabs.forEach((tab) => tab.addEventListener("click", () => setBotChannel(tab.dataset.channel, true)));
-
-  function clearTgTimers() {
-    tgTimers.forEach(clearTimeout);
-    tgTimers = [];
-  }
-
-  function playTelegramSequence() {
-    if (!tgPhone || !tgStep1 || !tgStep2 || !tgStep3) return;
-    clearTgTimers();
-
-    if (prefersReducedMotion()) {
-      tgTyping.hidden = true;
-      tgStatus.textContent = CHANNEL_META[activeBotChannel].idle;
-      [tgStep1, tgStep2, tgStep3].forEach((el) => {
-        el.style.opacity = "1";
-        el.style.transform = "";
-      });
-      tgConfirmBtn?.classList.add("is-pressed");
-      tgTimers.push(setTimeout(() => tgConfirmBtn?.classList.remove("is-pressed"), 260));
-      return;
-    }
-
-    tgConfirmBtn?.classList.remove("is-pressed");
-    tgTyping.hidden = true;
-    tgStatus.textContent = "يفرز الحقول...";
-    tgStep1.style.opacity = "1";
-    tgStep1.animate(
-      [{ opacity: 0.2, transform: "translateX(12px) scale(0.98)" }, { opacity: 1, transform: "translateX(0) scale(1)" }],
-      { duration: 280, easing: EASE_OUT }
-    );
-
-    tgStep2.style.opacity = "0";
-    tgStep3.style.opacity = "0";
-    tgTyping.hidden = false;
-    tgTyping.animate(
-      [{ opacity: 0, transform: "translateY(4px)" }, { opacity: 1, transform: "translateY(0)" }],
-      { duration: 180, easing: EASE_OUT }
-    );
-
-    tgTimers.push(setTimeout(() => {
-      tgTyping.hidden = true;
-      tgStatus.textContent = "بانتظار تأكيدك";
-      tgStep2.style.opacity = "1";
-      tgStep2.animate(
-        [
-          { opacity: 0, transform: "translateY(10px) scale(0.98)", clipPath: "inset(0 0 35% 0 round 12px)" },
-          { opacity: 1, transform: "translateY(0) scale(1)", clipPath: "inset(0 0 0% 0 round 12px)" }
-        ],
-        { duration: 360, easing: EASE_OUT }
-      );
-    }, 480));
-
-    tgTimers.push(setTimeout(() => {
-      tgConfirmBtn?.classList.add("is-pressed");
-    }, 940));
-
-    tgTimers.push(setTimeout(() => {
-      tgConfirmBtn?.classList.remove("is-pressed");
-      tgStatus.textContent = "تم التحديث · متصل";
-      tgStep3.style.opacity = "1";
-      tgStep3.animate(
-        [{ opacity: 0, transform: "translateY(8px) scale(0.94)" }, { opacity: 1, transform: "translateY(0) scale(1)" }],
-        { duration: 260, easing: EASE_OUT }
-      );
-    }, 1140));
-  }
-
-  replayTgBtn?.addEventListener("click", playTelegramSequence);
-
-  const siteSyncToggle = document.getElementById("siteSyncToggle");
-  const siteSyncText = document.getElementById("siteSyncText");
-  const browserSyncBadge = document.getElementById("browserSyncBadge");
-  const officeCards = document.getElementById("officeCards");
-  const malqaOfficeCard = document.getElementById("malqaOfficeCard");
-  const narjisOfficeCard = document.getElementById("narjisOfficeCard");
-  const privacyStripText = document.getElementById("privacyStripText");
-  let malqaSold = false;
-  let syncBusy = false;
-
-  function flashSyncBadge(label) {
-    if (!browserSyncBadge) return;
-    browserSyncBadge.textContent = label;
-    browserSyncBadge.classList.add("is-flashing");
-    clearTimeout(flashSyncBadge._t);
-    flashSyncBadge._t = setTimeout(() => {
-      browserSyncBadge.classList.remove("is-flashing");
-      browserSyncBadge.textContent = "متزامن الآن";
-    }, 1500);
-  }
-
-  siteSyncToggle?.addEventListener("click", () => {
-    if (syncBusy || !malqaOfficeCard || !narjisOfficeCard || !officeCards) return;
-    syncBusy = true;
-    malqaSold = !malqaSold;
-
-    siteSyncToggle.classList.toggle("is-sold", malqaSold);
-    siteSyncToggle.setAttribute("aria-pressed", String(malqaSold));
-    siteSyncText.textContent = malqaSold
-      ? "أرض الملقا: مباع · اختفت تلقائياً (اضغط لإعادتها «متاح»)"
-      : "أرض الملقا: متاح (اضغط لتحويلها إلى «مباع»)";
-
-    const narjisFirst = narjisOfficeCard.getBoundingClientRect();
-
-    if (malqaSold) {
-      flashSyncBadge("أُخفي تلقائياً");
-      privacyStripText.textContent = "تغيّرت الحالة إلى «مباع» في جدولك ← اختفى العرض من الصفحة العامة فوراً";
-
-      const finishHide = () => {
-        malqaOfficeCard.hidden = true;
-        officeCards.classList.add("is-single");
-        if (!prefersReducedMotion()) {
-          const narjisLast = narjisOfficeCard.getBoundingClientRect();
-          const dx = narjisFirst.left - narjisLast.left;
-          const dy = narjisFirst.top - narjisLast.top;
-          if (Math.abs(dx) > 1 || Math.abs(dy) > 1) {
-            narjisOfficeCard.animate(
-              [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "translate(0, 0)" }],
-              { duration: 320, easing: EASE_OUT }
-            );
-          }
-        }
-        syncBusy = false;
-      };
-
-      if (prefersReducedMotion() || typeof malqaOfficeCard.animate !== "function") {
-        finishHide();
-      } else {
-        const anim = malqaOfficeCard.animate(
-          [
-            { opacity: 1, transform: "scale(1)", clipPath: "inset(0 0 0 0 round 12px)" },
-            { opacity: 0, transform: "scale(0.94)", clipPath: "inset(0 0 18% 0 round 12px)" }
-          ],
-          { duration: 220, easing: EASE_OUT }
-        );
-        anim.onfinish = finishHide;
-        anim.oncancel = finishHide;
-      }
-    } else {
-      flashSyncBadge("نُشر تلقائياً");
-      privacyStripText.textContent = "مخفي تلقائياً عن الزوار: المالك · المشتري · الوسيط · رقم القطعة";
-      malqaOfficeCard.hidden = false;
-      officeCards.classList.remove("is-single");
-
-      if (!prefersReducedMotion() && typeof malqaOfficeCard.animate === "function") {
-        const narjisLast = narjisOfficeCard.getBoundingClientRect();
-        const dx = narjisFirst.left - narjisLast.left;
-        const dy = narjisFirst.top - narjisLast.top;
-        if (Math.abs(dx) > 1 || Math.abs(dy) > 1) {
-          narjisOfficeCard.animate(
-            [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "translate(0, 0)" }],
-            { duration: 320, easing: EASE_OUT }
-          );
-        }
-        const enterAnim = malqaOfficeCard.animate(
-          [{ opacity: 0, transform: "scale(0.95) translateY(8px)" }, { opacity: 1, transform: "scale(1) translateY(0)" }],
-          { duration: 300, easing: EASE_OUT }
-        );
-        const doneEnter = () => { syncBusy = false; };
-        enterAnim.onfinish = doneEnter;
-        enterAnim.oncancel = doneEnter;
-      } else {
-        syncBusy = false;
-      }
-    }
-  });
-
-  document.querySelectorAll(".l-tile").forEach((tile) => {
-    tile.addEventListener("pointermove", (e) => {
-      if (prefersReducedMotion()) return;
-      const rect = tile.getBoundingClientRect();
-      tile.style.setProperty("--mx", `${(((e.clientX - rect.left) / rect.width) * 100).toFixed(1)}%`);
-      tile.style.setProperty("--my", `${(((e.clientY - rect.top) / rect.height) * 100).toFixed(1)}%`);
-    }, { passive: true });
-  });
-
-  const sections = document.querySelectorAll(".l-section");
-  if (!prefersReducedMotion() && "IntersectionObserver" in window) {
-    document.documentElement.classList.add("motion-ready");
-    const revealTargets = Array.from(document.querySelectorAll(".l-section-head, .l-workspace-frame, .l-split-copy, .l-tg-stage, .l-browser-stage, .l-bento-grid, .l-final-banner"));
-    revealTargets.forEach((el) => {
-      el.classList.add("l-reveal-block");
-      if (el.getBoundingClientRect().top < window.innerHeight * 0.92) el.classList.add("is-revealed");
-    });
-
-    const revealObserver = new IntersectionObserver((entries) => {
-      entries.forEach((entry) => {
-        if (entry.isIntersecting) {
-          entry.target.classList.add("is-revealed");
-          revealObserver.unobserve(entry.target);
-        }
-      });
-    }, { threshold: 0.08, rootMargin: "0px 0px -32px 0px" });
-
-    revealTargets.forEach((el) => {
-      if (!el.classList.contains("is-revealed")) revealObserver.observe(el);
-    });
-
-    document.querySelectorAll('a[href^="#"]').forEach((link) => {
-      link.addEventListener("click", () => {
-        const id = link.getAttribute("href");
-        if (!id || id === "#") return;
-        const target = document.querySelector(id);
-        target?.querySelectorAll(".l-reveal-block").forEach((el) => el.classList.add("is-revealed"));
-      });
-    });
-  }
-
-  if ("IntersectionObserver" in window) {
-    const viewObserver = new IntersectionObserver((entries) => {
-      entries.forEach((entry) => {
-        entry.target.classList.toggle("is-in-view", entry.isIntersecting);
-        if (entry.target.id === "telegram" && entry.isIntersecting && !tgHasAutoPlayed) {
-          tgHasAutoPlayed = true;
-          playTelegramSequence();
-        }
-      });
-    }, { threshold: 0.2 });
-    sections.forEach((sec) => viewObserver.observe(sec));
-  } else {
-    sections.forEach((sec) => sec.classList.add("is-in-view"));
-  }
-
-  const topbar = document.getElementById("topbar");
-  const scrollProgress = document.getElementById("scrollProgress");
-  function updateScroll() {
-    const y = window.scrollY;
-    topbar.classList.toggle("is-scrolled", y > 8);
-    const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-    const ratio = Math.min(1, Math.max(0.14, 0.14 + (y / maxScroll) * 0.86));
-    scrollProgress.style.transform = `scaleX(${ratio.toFixed(3)})`;
-  }
-  window.addEventListener("scroll", updateScroll, { passive: true });
-  updateScroll();
-
-  const menuToggle = document.getElementById("menuToggle");
-  const mobileNav = document.getElementById("mobileNav");
-  function setMenuOpen(open) {
-    menuToggle.setAttribute("aria-expanded", String(open));
-    menuToggle.setAttribute("aria-label", open ? "إغلاق قائمة الأقسام" : "فتح قائمة الأقسام");
-    mobileNav.classList.toggle("is-open", open);
-    mobileNav.setAttribute("aria-hidden", String(!open));
-    mobileNav.inert = !open;
-  }
-
-  menuToggle.addEventListener("click", () => {
-    setMenuOpen(menuToggle.getAttribute("aria-expanded") !== "true");
-  });
-  mobileNav.querySelectorAll("a").forEach((link) => link.addEventListener("click", () => setMenuOpen(false)));
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && menuToggle.getAttribute("aria-expanded") === "true") {
-      setMenuOpen(false);
-      menuToggle.focus();
-    }
-  });
-
-  const themeToggle = document.getElementById("themeToggle");
-  themeToggle.addEventListener("click", () => {
-    const root = document.documentElement;
-    const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-    const current = root.dataset.theme || (prefersDark ? "dark" : "light");
-    root.dataset.theme = current === "dark" ? "light" : "dark";
   });
 })();
 </script>

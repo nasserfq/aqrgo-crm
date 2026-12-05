@@ -10,21 +10,29 @@
   <a class="btn primary big" href="/listings/new">＋ إضافة عرض</a>
 </section>
 
+<section class="kpis no-print" aria-label="ملخص العروض">
+  <div class="kpi liquid"><small><i class="dot all"></i>كل العروض</small><b data-count="{{ counts.all }}">{{ counts.all }}</b><span class="kbar"><i class="all" style="--w:{% if counts.all > 0 %}100{% else %}0{% endif %}%"></i></span></div>
+  <div class="kpi"><small><i class="dot available"></i>متاح</small><b data-count="{{ counts.available }}">{{ counts.available }}</b><span class="kbar"><i class="available" style="--w:{{ counts.available_pct() }}%"></i></span></div>
+  <div class="kpi"><small><i class="dot reserved"></i>محجوز</small><b data-count="{{ counts.reserved }}">{{ counts.reserved }}</b><span class="kbar"><i class="reserved" style="--w:{{ counts.reserved_pct() }}%"></i></span></div>
+  <div class="kpi"><small><i class="dot sold"></i>مباع</small><b data-count="{{ counts.sold }}">{{ counts.sold }}</b><span class="kbar"><i class="sold" style="--w:{{ counts.sold_pct() }}%"></i></span></div>
+</section>
+
 <section class="toolbar no-print">
   <form id="filters" class="filters" action="/" method="get" role="search"
-        hx-get="/rows" hx-target="#rows" hx-trigger="input changed delay:300ms from:input, change from:select" hx-push-url="false">
+        hx-get="/rows" hx-target="#rows" hx-trigger="input changed delay:300ms from:input[type=search], change from:input[type=radio]" hx-push-url="false">
+    <fieldset class="seg" id="status-seg">
+      <legend class="sr-only">الحالة</legend>
+      <label><input type="radio" name="status" value="" {% if status.is_empty() %}checked{% endif %}><span>الكل</span></label>
+      {% for st in statuses %}
+      <label><input type="radio" name="status" value="{{ st.as_str() }}" {% if status == st.as_str() %}checked{% endif %}><span>{{ st.label_ar() }}</span></label>
+      {% endfor %}
+      <i class="seg-ind" aria-hidden="true"></i>
+    </fieldset>
     <label class="sr-only" for="q">بحث</label>
     <span class="search-box">
-      <svg class="search-icon" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m13 13 4 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="square"/></svg>
+      <svg class="search-icon" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m13 13 4 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
       <input id="q" type="search" name="q" value="{{ q }}" placeholder="رقم مخطط، حي، اسم، جوال…" autocomplete="off" enterkeyhint="search">
     </span>
-    <label class="sr-only" for="status">الحالة</label>
-    <select id="status" name="status">
-      <option value="">كل الحالات</option>
-      {% for st in statuses %}
-      <option value="{{ st.as_str() }}" {% if status == st.as_str() %}selected{% endif %}>{{ st.label_ar() }}</option>
-      {% endfor %}
-    </select>
   </form>
   <div class="actions">
     <a id="export-csv" class="btn" href="/export.csv">
@@ -72,7 +80,8 @@
       ? Number(more.dataset.total)
       : rowsEl.querySelectorAll('tr:not(.empty):not(.more)').length;
     var q = (document.getElementById('q') || {}).value || '';
-    var st = (document.getElementById('status') || {}).value || '';
+    var checked = document.querySelector('#status-seg input:checked');
+    var st = checked ? checked.value : '';
     var filtered = q.trim().length > 0 || st.length > 0;
     var b = document.createElement('b');
     b.textContent = String(total);
@@ -86,6 +95,27 @@
     filters.addEventListener('input', syncExport);
     filters.addEventListener('change', syncExport);
     syncExport();
+  }
+  // The sliding highlight under the chosen status.
+  var seg = document.getElementById('status-seg');
+  function moveSeg() {
+    if (!seg) return;
+    var on = seg.querySelector('input:checked');
+    var ind = seg.querySelector('.seg-ind');
+    if (!on || !ind) return;
+    var box = on.parentElement;
+    ind.style.width = box.offsetWidth + 'px';
+    ind.style.left = box.offsetLeft + 'px';
+  }
+  if (seg) {
+    seg.addEventListener('change', moveSeg);
+    window.addEventListener('resize', moveSeg);
+    // Widths change once the web fonts arrive, or when the Mac app restyles
+    // the page, so follow the control's size rather than measuring once.
+    if (window.ResizeObserver) new ResizeObserver(moveSeg).observe(seg);
+    if (document.fonts) document.fonts.ready.then(moveSeg);
+    moveSeg();
+    requestAnimationFrame(function () { seg.classList.add('ready'); });
   }
   document.addEventListener('htmx:afterSwap', function (ev) {
     if (ev.target === rowsEl) syncCount();

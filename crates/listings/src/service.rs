@@ -18,6 +18,38 @@ pub struct Filter {
     pub status: Option<Status>,
 }
 
+/// How many of an owner's rows are in each status, for the counters above the table.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct StatusCounts {
+    pub all: i64,
+    pub available: i64,
+    pub reserved: i64,
+    pub sold: i64,
+}
+
+impl StatusCounts {
+    /// Share of all rows in `n`, as a whole percent (0 when there are none).
+    fn percent(&self, n: i64) -> i64 {
+        if self.all == 0 {
+            0
+        } else {
+            n * 100 / self.all
+        }
+    }
+
+    pub fn available_pct(&self) -> i64 {
+        self.percent(self.available)
+    }
+
+    pub fn reserved_pct(&self) -> i64 {
+        self.percent(self.reserved)
+    }
+
+    pub fn sold_pct(&self) -> i64 {
+        self.percent(self.sold)
+    }
+}
+
 const COLUMNS: &str = "id, ref_no, offer_type, plan_no, plot_no, area, frontages, location, price, buyer, seller, broker, \
                        rooms, bathrooms, floors, units, income, details, listed_on, status, source";
 
@@ -119,6 +151,25 @@ impl ListingsService {
         .bind(owner)
         .fetch_one(&self.pool)
         .await?)
+    }
+
+    /// Counts of the owner's rows per status, ignoring any search.
+    pub async fn status_counts(&self, owner: i64) -> Result<StatusCounts, ListingsError> {
+        let (available, reserved, sold): (i64, i64, i64) = sqlx::query_as(
+            "SELECT count(*) FILTER (WHERE status = 'available'),
+                    count(*) FILTER (WHERE status = 'reserved'),
+                    count(*) FILTER (WHERE status = 'sold')
+             FROM listings.listings WHERE owner_id = $1",
+        )
+        .bind(owner)
+        .fetch_one(&self.pool)
+        .await?;
+        Ok(StatusCounts {
+            all: available + reserved + sold,
+            available,
+            reserved,
+            sold,
+        })
     }
 
     async fn matching(

@@ -265,3 +265,25 @@ async fn a_long_table_is_capped_but_counted_and_exported_in_full() {
     assert_eq!(svc.count(1, &none).await.unwrap(), 0);
     assert_eq!(svc.count(2, &all).await.unwrap(), 1);
 }
+
+#[tokio::test]
+async fn status_counts_cover_only_the_owners_rows() {
+    let svc = service().await;
+    let a = svc.create(1, land("الملقا"), Source::Web).await.unwrap();
+    svc.create(1, land("حطين"), Source::Web).await.unwrap();
+    svc.create(2, land("النرجس"), Source::Web).await.unwrap();
+    svc.update(
+        1,
+        a.id,
+        ListingInput {
+            status: Status::Reserved,
+            ..land("الملقا")
+        },
+    )
+    .await
+    .unwrap();
+
+    let c = svc.status_counts(1).await.unwrap();
+    assert_eq!((c.all, c.available, c.reserved, c.sold), (2, 1, 1, 0));
+    assert_eq!(svc.status_counts(3).await.unwrap().all, 0);
+}

@@ -153,6 +153,14 @@ async fn sign_in_add_a_row_and_see_it_in_the_table() {
         page.contains("عدد الغرف") && page.contains("مصعد راكب"),
         "extra details shown"
     );
+    assert!(
+        page.contains(r#"<b data-count="1">1</b><span class="kbar"><i class="available" style="--w:100%"></i>"#),
+        "the available counter shows the one row: {page}"
+    );
+    assert!(
+        page.contains(r#"name="status" value="reserved""#),
+        "status filter offers each status"
+    );
 
     let (_, _, _, csv) = call(&app, get("/export.csv", Some(&me))).await;
     assert!(csv.contains("حي الملقا"));
