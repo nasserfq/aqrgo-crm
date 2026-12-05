@@ -13,7 +13,9 @@ pub mod web;
 pub use model::{
     Listing, ListingInput, Source, Status, BUILDING_FIELDS, FIELDS, OFFER_TYPE_SUGGESTIONS,
 };
-pub use service::{Filter, ListingListener, ListingsError, ListingsService, TABLE_LIMIT};
+pub use service::{
+    Filter, ListingListener, ListingsError, ListingsService, StatusCounts, TABLE_LIMIT,
+};
 
 pub const SCHEMA: &str = "listings";
 pub static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("./migrations");

@@ -65,6 +65,7 @@ struct IndexPage {
     statuses: [Status; 3],
     fields: &'static [(&'static str, &'static str)],
     filtered: bool,
+    counts: crate::StatusCounts,
 }
 
 #[derive(Template)]
@@ -195,6 +196,7 @@ async fn index(
     Query(fq): Query<FilterQuery>,
 ) -> Result<Html<String>, WebError> {
     let (listings, total) = capped_list(&svc, user.id, &fq.to_filter()).await?;
+    let counts = svc.status_counts(user.id).await?;
     page(&IndexPage {
         user,
         nav: Nav::Listings,
@@ -205,6 +207,7 @@ async fn index(
         statuses: Status::ALL,
         fields: FIELDS,
         filtered: fq.is_filtered(),
+        counts,
     })
 }
 

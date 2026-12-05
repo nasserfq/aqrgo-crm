@@ -332,3 +332,23 @@
   [data-shell="mac"] body:has(.listings) main, [data-shell="mac"] body:has(.topbar-wrap) main { margin: 0; padding: 0; height: auto; display: block; }
   [data-shell="mac"] .table-wrap { overflow: visible; }
 }
+
+/* ---- Dec 2026 redesign inside the Mac app ----
+   Keep the native window (sidebar, toolbar, 13px controls) and bring in the
+   new look: capsule controls, the liquid counter tile and the segmented
+   status filter, sized for AppKit. */
+[data-shell="mac"] .topbar { max-width: none; margin: 0; border-radius: 0; box-shadow: none; }
+[data-shell="mac"] .btn { border-radius: 999px; padding: 0 12px; }
+[data-shell="mac"] .btn.primary { transition: background-color .1s ease, filter .1s ease, box-shadow .3s ease; }
+[data-shell="mac"] .btn.primary:hover { box-shadow: 0 0 0 .5px rgba(0, 0, 0, .12), 0 4px 14px -4px var(--glow); }
+[data-shell="mac"] .btn.google, [data-shell="mac"] .btn.apple { border-radius: 999px; }
+[data-shell="mac"] input:not([type=checkbox]):not([type=radio]):not([type=color]), [data-shell="mac"] select { border-radius: 999px; }
+[data-shell="mac"] textarea { border-radius: 10px; }
+[data-shell="mac"] .search-box input { border-radius: 999px; }
+[data-shell="mac"] .kpis { margin: 12px 20px 4px; gap: 10px; }
+[data-shell="mac"] .kpi { padding: 10px 14px; border-radius: 14px; }
+[data-shell="mac"] .kpi b { font-size: 24px; }
+[data-shell="mac"] .seg { padding: 2px; font-size: 12px; }
+[data-shell="mac"] .seg span { min-height: 22px; padding: 0 12px; font-size: 12px; }
+[data-shell="mac"] .card, [data-shell="mac"] .form-card { border-radius: 14px; }
+[data-shell="mac"] .seg-ind { top: 2px; bottom: 2px; }

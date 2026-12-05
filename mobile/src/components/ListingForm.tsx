@@ -3,7 +3,7 @@ import { useState, type ReactNode } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
 
 import type { Listing, ListingInput, Status } from '../lib/api';
-import { fonts, radius, useColors } from '../lib/theme';
+import { fonts, pill, radius, useColors } from '../lib/theme';
 import { Button, Field, Note, T } from './ui';
 
 type Key = Exclude<keyof ListingInput, 'status' | 'listed_on'>;
@@ -61,7 +61,7 @@ function Chip({ label, on, onPress, testID }: { label: string; on: boolean; onPr
       style={{
         paddingHorizontal: 12,
         paddingVertical: 6,
-        borderRadius: radius,
+        borderRadius: pill,
         borderWidth: 1,
         borderColor: on ? c.accent : c.lineStrong,
         backgroundColor: on ? c.accentSoft : c.surface,
