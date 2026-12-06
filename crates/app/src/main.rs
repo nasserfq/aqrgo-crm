@@ -240,7 +240,10 @@ async fn run(cfg: Config) -> anyhow::Result<()> {
     )
     .with_graceful_shutdown(async move {
         shutdown_signal().await;
-        let _ = shutdown_tx.send(true);
+        // Fails only when every worker has already stopped, which is the goal.
+        if shutdown_tx.send(true).is_err() {
+            tracing::debug!("no job workers left to stop");
+        }
     })
     .await?;
     if tokio::time::timeout(Duration::from_secs(25), async {

@@ -18,7 +18,7 @@ use subtle::ConstantTimeEq;
 
 const TTL_SECONDS: i32 = 120;
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct AppHandoff {
     pool: PgPool,
 }
@@ -55,7 +55,7 @@ impl AppHandoff {
         .bind(sha256_hex(&code))
         .bind(user_id)
         .bind(challenge)
-        .bind(TTL_SECONDS as f64)
+        .bind(f64::from(TTL_SECONDS))
         .execute(&self.pool)
         .await?;
         Ok(code)

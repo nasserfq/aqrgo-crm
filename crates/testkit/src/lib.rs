@@ -2,6 +2,12 @@
 //! Set TEST_DATABASE_URL to a server where the user may CREATE DATABASE,
 //! e.g. postgres://postgres@localhost:5433/postgres
 
+#![allow(
+    clippy::expect_used,
+    clippy::panic,
+    reason = "test-only helper crate (dev-dependency): a failed database setup should abort the test loudly"
+)]
+
 use rand::Rng;
 use sqlx::{postgres::PgPoolOptions, Connection, PgConnection, PgPool};
 

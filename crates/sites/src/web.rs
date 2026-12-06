@@ -7,7 +7,7 @@ use askama::Template;
 use axum::{
     body::Body,
     extract::{DefaultBodyLimit, Multipart, Path, Query, Request, State},
-    http::{header, HeaderMap, StatusCode},
+    http::{header, HeaderMap, HeaderValue, StatusCode},
     middleware::Next,
     response::{Html, IntoResponse, Redirect, Response},
     routing::get,
@@ -21,7 +21,7 @@ use crate::{
     Logo, PublicListing, PublicSite, Site, SiteInput, SitesError, SitesService, DEFAULT_ACCENT,
 };
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct SitesWeb {
     service: SitesService,
     /// Sites live one level under this domain, e.g. `aqrgo.com`.
@@ -226,15 +226,26 @@ struct SettingsQuery {
     saved: Option<String>,
 }
 
+/// What the settings page says above the form.
+enum Banner {
+    None,
+    Saved,
+    Error(String),
+}
+
 impl SettingsPage {
     async fn build(
         s: &SitesWeb,
         user: CurrentUser,
         input: SiteInput,
         site: Option<&Site>,
-        error: Option<String>,
-        saved: bool,
+        banner: Banner,
     ) -> Result<Self, SitesError> {
+        let (saved, error) = match banner {
+            Banner::None => (false, None),
+            Banner::Saved => (true, None),
+            Banner::Error(msg) => (false, Some(msg)),
+        };
         let hidden: HashSet<i64> = input.hidden_listings.iter().copied().collect();
         let choices = s
             .service
@@ -284,7 +295,18 @@ async fn settings_page(
                 ..Default::default()
             },
         };
-        SettingsPage::build(&s, user, input, site.as_ref(), None, q.saved.is_some()).await
+        SettingsPage::build(
+            &s,
+            user,
+            input,
+            site.as_ref(),
+            if q.saved.is_some() {
+                Banner::Saved
+            } else {
+                Banner::None
+            },
+        )
+        .await
     }
     .await;
     match result {
@@ -423,7 +445,7 @@ async fn invalid(
             (None, Some(x)) => x.to_input(s.service.hidden_listings(user.id).await?),
             (None, None) => SiteInput::default(),
         };
-        SettingsPage::build(s, user, input, site.as_ref(), Some(msg.into()), false).await
+        SettingsPage::build(s, user, input, site.as_ref(), Banner::Error(msg.into())).await
     }
     .await;
     match page {
@@ -472,7 +494,7 @@ fn not_found() -> Response {
     let mut headers = HeaderMap::new();
     headers.insert(
         header::CONTENT_TYPE,
-        "text/html; charset=utf-8".parse().expect("valid header"),
+        HeaderValue::from_static("text/html; charset=utf-8"),
     );
     (
         StatusCode::NOT_FOUND,

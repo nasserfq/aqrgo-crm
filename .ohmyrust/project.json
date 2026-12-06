@@ -1,0 +1,44 @@
+{
+  "workspace": true,
+  "lints": "beautiful-rust",
+  "linker": null,
+  "ci": "github",
+  "audit_exclude": ["desktop", "mobile", "e2e"],
+  "waivers": [
+    {
+      "rule": "PROD_UNWRAP",
+      "file": "crates/testkit/src/lib.rs",
+      "reason": "testkit is a dev-dependency used only by tests; a failed database setup should abort the test."
+    },
+    {
+      "rule": "PROD_PANIC_MACRO",
+      "file": "crates/testkit/src/lib.rs",
+      "reason": "testkit is a dev-dependency used only by tests; a failed database setup should abort the test."
+    },
+    {
+      "rule": "CLONE_DENSITY",
+      "file": "crates/app/src/main.rs",
+      "reason": "Clones are Arc-backed service handles and pools handed to Axum state and job workers."
+    },
+    {
+      "rule": "CLONE_DENSITY",
+      "file": "crates/app/src/lib.rs",
+      "reason": "Clones are Arc-backed service handles and pools handed to Axum state and job workers."
+    },
+    {
+      "rule": "CLONE_DENSITY",
+      "file": "crates/auth/src/web.rs",
+      "reason": "Clones are Arc-backed handles and cookie values that must be owned by the response."
+    },
+    {
+      "rule": "CLONE_DENSITY",
+      "file": "crates/listings/src/model.rs",
+      "reason": "Listing::to_input copies a stored row into an editable form; callers keep the row (CSV export, edit page)."
+    },
+    {
+      "rule": "CLONE_DENSITY",
+      "file": "crates/sites/src/model.rs",
+      "reason": "Site::to_input copies a stored site into the editable settings form; the caller keeps the site."
+    }
+  ]
+}

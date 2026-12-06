@@ -219,6 +219,15 @@ pub struct JevClient {
     model: String,
 }
 
+/// Leaves out the API key.
+impl std::fmt::Debug for JevClient {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("JevClient")
+            .field("model", &self.model)
+            .finish_non_exhaustive()
+    }
+}
+
 impl JevClient {
     pub fn new(api_key: String, model: String) -> Self {
         let http = reqwest::Client::builder()
@@ -279,6 +288,12 @@ impl Judge for JevClient {
 pub struct JudgedExtractor {
     inner: Arc<dyn LeadExtractor>,
     judge: Arc<dyn Judge>,
+}
+
+impl std::fmt::Debug for JudgedExtractor {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("JudgedExtractor").finish_non_exhaustive()
+    }
 }
 
 impl JudgedExtractor {

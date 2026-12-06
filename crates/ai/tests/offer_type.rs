@@ -1,3 +1,10 @@
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "integration test: a failed step should fail the test"
+)]
+
 //! نوع العرض must name the property the agent wrote about. Regression: a
 //! WhatsApp listing for «مبنى شقق فندقية مخدومة» was saved as «أرض للبيع»,
 //! a word that is nowhere in the message (it was the prompt's example).

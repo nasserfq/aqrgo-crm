@@ -21,7 +21,7 @@ pub type HandlerFuture = Pin<Box<dyn Future<Output = Result<(), String>> + Send>
 pub type Handler = Arc<dyn Fn(Value) -> HandlerFuture + Send + Sync>;
 
 /// Handle used to put work on the queue. Cheap to clone.
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct Jobs {
     pool: PgPool,
     wake: Arc<Notify>,
@@ -155,9 +155,20 @@ pub struct Worker {
     kinds: Option<Vec<String>>,
 }
 
+impl std::fmt::Debug for Worker {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let mut handlers: Vec<&str> = self.handlers.keys().map(String::as_str).collect();
+        handlers.sort_unstable();
+        f.debug_struct("Worker")
+            .field("handlers", &handlers)
+            .field("kinds", &self.kinds)
+            .finish_non_exhaustive()
+    }
+}
+
 /// Seconds to wait before retry number `attempt` (1-based): 10s, 20s, 40s… capped at 1h.
 pub fn backoff_secs(attempt: i32) -> i64 {
-    let exp = attempt.clamp(1, 20) as u32 - 1;
+    let exp = attempt.clamp(1, 20).unsigned_abs() - 1;
     (10_i64.saturating_mul(2_i64.saturating_pow(exp))).min(3600)
 }
 
@@ -310,5 +321,12 @@ mod tests {
         assert_eq!(backoff_secs(2), 20);
         assert_eq!(backoff_secs(4), 80);
         assert_eq!(backoff_secs(30), 3600);
+    }
+
+    #[test]
+    fn backoff_treats_zero_and_negative_attempts_as_first() {
+        assert_eq!(backoff_secs(0), 10);
+        assert_eq!(backoff_secs(-7), 10);
+        assert_eq!(backoff_secs(i32::MAX), 3600);
     }
 }

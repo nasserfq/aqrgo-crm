@@ -33,8 +33,18 @@ jobs:
         with:
           components: clippy, rustfmt
       - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --check
       - run: cargo test --workspace --locked
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+  deny:
+    # Supply chain: security advisories, licenses, banned and unknown sources
+    # (deny.toml). Not a deploy gate, so a new advisory shows up as a red
+    # check without blocking an urgent fix.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: EmbarkStudios/cargo-deny-action@v2
 
   mobile:
     # The iOS and Android app (Expo). Store builds run on EAS, not here.

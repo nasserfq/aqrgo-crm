@@ -13,13 +13,14 @@ const MAX_ENTRIES: usize = 8192;
 const SWEEP_INTERVAL: Duration = Duration::from_secs(30);
 const MAX_KEY_BYTES: usize = 128;
 
+#[derive(Debug)]
 struct State {
     buckets: HashMap<String, (Instant, u32)>,
     last_sweep: Instant,
     last_full_warning: Option<Instant>,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct RateLimiter {
     max_requests: u32,
     window: Duration,

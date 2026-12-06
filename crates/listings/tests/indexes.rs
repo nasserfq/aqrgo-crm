@@ -1,3 +1,10 @@
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "integration test: a failed step should fail the test"
+)]
+
 //! Listing queries are served by indexes, already in the order they return.
 
 #[tokio::test]

@@ -1,3 +1,10 @@
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "integration test: a failed step should fail the test"
+)]
+
 //! The JSON API the iOS and Android apps use: sign in with an emailed code,
 //! get a bearer token, and manage your own rows.
 
@@ -484,12 +491,21 @@ struct TestAppleKeys;
 
 #[async_trait::async_trait]
 impl auth::apple::AppleKeys for TestAppleKeys {
-    async fn keys(&self, _refresh: bool) -> Result<jsonwebtoken::jwk::JwkSet, String> {
+    async fn keys(
+        &self,
+        _fetch: auth::apple::KeyFetch,
+    ) -> Result<jsonwebtoken::jwk::JwkSet, String> {
         Ok(serde_json::from_str(include_str!("fixtures/apple_test_jwks.json")).unwrap())
     }
 }
 
-fn apple_token(aud: &str, email_verified: bool, exp_in_secs: i64) -> String {
+#[derive(Clone, Copy)]
+enum AppleEmail {
+    Verified,
+    Unverified,
+}
+
+fn apple_token(aud: &str, email: AppleEmail, exp_in_secs: i64) -> String {
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
@@ -505,7 +521,10 @@ fn apple_token(aud: &str, email_verified: bool, exp_in_secs: i64) -> String {
             "iat": now,
             "exp": now + exp_in_secs,
             "email": "abc123@privaterelay.appleid.com",
-            "email_verified": if email_verified { json!("true") } else { json!("false") },
+            "email_verified": match email {
+                AppleEmail::Verified => json!("true"),
+                AppleEmail::Unverified => json!("false"),
+            },
         }),
         &jsonwebtoken::EncodingKey::from_rsa_pem(include_bytes!("fixtures/apple_test_key.pem"))
             .unwrap(),
@@ -521,9 +540,9 @@ async fn the_app_signs_in_with_apple() {
     let app = app::router(&modules);
 
     let refused = [
-        apple_token("com.someone.else", true, 600),
-        apple_token("com.aqrgo.app", false, 600),
-        apple_token("com.aqrgo.app", true, -600),
+        apple_token("com.someone.else", AppleEmail::Verified, 600),
+        apple_token("com.aqrgo.app", AppleEmail::Unverified, 600),
+        apple_token("com.aqrgo.app", AppleEmail::Verified, -600),
         "not a token".to_string(),
     ];
     for token in refused {
@@ -544,7 +563,7 @@ async fn the_app_signs_in_with_apple() {
         Method::POST,
         "/api/v1/auth/apple",
         None,
-        Some(json!({ "identity_token": apple_token("com.aqrgo.app", true, 600), "name": "ناصر" })),
+        Some(json!({ "identity_token": apple_token("com.aqrgo.app", AppleEmail::Verified, 600), "name": "ناصر" })),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
@@ -583,7 +602,7 @@ async fn apple_with_a_hidden_email_can_be_linked_to_an_existing_account() {
         auth::apple::AppleVerifier::new("com.aqrgo.app", Arc::new(TestAppleKeys));
     let app = app::router(&modules);
     let me = sign_in(&app, &inbox, "nasser@example.com").await;
-    let apple = apple_token("com.aqrgo.app", true, 600);
+    let apple = apple_token("com.aqrgo.app", AppleEmail::Verified, 600);
 
     // Signed out, or with a bad token, nothing is linked.
     let (status, _) = call(
@@ -600,7 +619,7 @@ async fn apple_with_a_hidden_email_can_be_linked_to_an_existing_account() {
         Method::POST,
         "/api/v1/auth/apple/link",
         Some(&me),
-        Some(json!({ "identity_token": apple_token("com.aqrgo.app", true, -600) })),
+        Some(json!({ "identity_token": apple_token("com.aqrgo.app", AppleEmail::Verified, -600) })),
     )
     .await;
     assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
@@ -656,7 +675,7 @@ async fn confirming_an_email_after_apple_makes_them_one_account() {
     let app = app::router(&modules);
     let me = sign_in(&app, &inbox, "nasser@example.com").await;
     let (_, mine) = call(&app, Method::GET, "/api/v1/me", Some(&me), None).await;
-    let apple = apple_token("com.aqrgo.app", true, 600);
+    let apple = apple_token("com.aqrgo.app", AppleEmail::Verified, 600);
 
     // Apple first: a hidden email is its own account.
     let (_, body) = call(

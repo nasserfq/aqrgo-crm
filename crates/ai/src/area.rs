@@ -134,10 +134,8 @@ fn has_letters(s: &str) -> bool {
 fn ascii_digits(s: &str) -> String {
     s.chars()
         .map(|c| match c {
-            '٠'..='٩' => char::from(b'0' + (c as u32 - '٠' as u32) as u8),
-            '\u{06F0}'..='\u{06F9}' => char::from(b'0' + (c as u32 - 0x06F0) as u8),
             '٫' => '.',
-            _ => c,
+            _ => common::digits::ascii_digit(c).unwrap_or(c),
         })
         .collect()
 }

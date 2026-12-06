@@ -67,6 +67,20 @@ pub struct ListingsService {
     listeners: Vec<Arc<dyn ListingListener>>,
 }
 
+impl std::fmt::Debug for ListingsService {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ListingsService")
+            .field("listeners", &self.listeners.len())
+            .finish_non_exhaustive()
+    }
+}
+
+/// Per-owner key for the advisory lock that serialises `ref_no` allocation.
+fn owner_lock_key(owner: i64) -> i32 {
+    // The remainder is strictly between -i32::MAX and i32::MAX, so it always fits.
+    i32::try_from(owner % i64::from(i32::MAX)).unwrap_or_default()
+}
+
 /// Most rows the table (and the app's list) shows at once.
 pub const TABLE_LIMIT: i64 = 2000;
 
@@ -248,7 +262,7 @@ impl ListingsService {
         // Serialise inserts per owner so two saves at once (web + Telegram)
         // never pick the same running number.
         sqlx::query("SELECT pg_advisory_xact_lock(hashtext('listings.ref_no'), $1::int)")
-            .bind((owner % i32::MAX as i64) as i32)
+            .bind(owner_lock_key(owner))
             .execute(&mut *conn)
             .await?;
         Ok(sqlx::query_as::<_, Listing>(&sql)
@@ -331,5 +345,19 @@ impl ListingsService {
             .execute(&self.pool)
             .await?;
         Ok(r.rows_affected() > 0)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn owner_lock_key_wraps_ids_into_i32() {
+        assert_eq!(owner_lock_key(7), 7);
+        assert_eq!(owner_lock_key(i64::from(i32::MAX)), 0);
+        assert_eq!(owner_lock_key(i64::from(i32::MAX) + 5), 5);
+        assert_eq!(owner_lock_key(-3), -3);
+        assert_eq!(owner_lock_key(i64::MAX), 1);
     }
 }

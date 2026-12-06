@@ -1,3 +1,10 @@
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "integration test: a failed step should fail the test"
+)]
+
 use listings::{Filter, ListingInput, ListingsService, Source, Status};
 
 async fn service() -> ListingsService {
@@ -244,7 +251,7 @@ async fn a_long_table_is_capped_but_counted_and_exported_in_full() {
         "INSERT INTO listings.listings (owner_id, ref_no, offer_type, listed_on)
          SELECT 1, g, 'أرض للبيع', DATE '2026-01-01' FROM generate_series(1, $1) g",
     )
-    .bind(n as i32)
+    .bind(i32::try_from(n).unwrap())
     .execute(&pool)
     .await
     .unwrap();

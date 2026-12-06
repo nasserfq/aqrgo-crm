@@ -17,7 +17,7 @@ pub struct Email {
 }
 
 /// Queues emails. Cheap to clone.
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct Mailer {
     jobs: jobs::Jobs,
 }
@@ -33,6 +33,7 @@ impl Mailer {
 }
 
 /// Where emails go. `None` client = development: print to the log instead.
+#[derive(Debug)]
 pub struct SesSender {
     pub client: Option<aws_sdk_sesv2::Client>,
     pub from: String,

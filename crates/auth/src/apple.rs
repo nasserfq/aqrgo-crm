@@ -20,10 +20,21 @@ const REFRESH_COOLDOWN: Duration = Duration::from_secs(60);
 /// Where Apple's public keys come from (Apple's site in production, a fixed set in tests).
 #[async_trait::async_trait]
 pub trait AppleKeys: Send + Sync {
-    async fn keys(&self, refresh: bool) -> Result<JwkSet, String>;
+    async fn keys(&self, fetch: KeyFetch) -> Result<JwkSet, String>;
+}
+
+/// How fresh the keys must be.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum KeyFetch {
+    /// Keys cached within the last few hours are fine.
+    Cached,
+    /// A token named a key we don't have: Apple may have rotated, so refetch
+    /// unless we already did in the last minute.
+    Refresh,
 }
 
 /// Fetches Apple's keys over HTTPS and keeps them for a few hours.
+#[derive(Debug)]
 pub struct AppleHttpKeys {
     http: reqwest::Client,
     cache: Mutex<Option<(Instant, JwkSet)>>,
@@ -45,11 +56,14 @@ impl Default for AppleHttpKeys {
 
 #[async_trait::async_trait]
 impl AppleKeys for AppleHttpKeys {
-    async fn keys(&self, refresh: bool) -> Result<JwkSet, String> {
+    async fn keys(&self, fetch: KeyFetch) -> Result<JwkSet, String> {
         {
             let guard = self.cache.lock().unwrap_or_else(|e| e.into_inner());
             if let Some((at, set)) = guard.as_ref() {
-                let max_age = if refresh { REFRESH_COOLDOWN } else { KEYS_TTL };
+                let max_age = match fetch {
+                    KeyFetch::Refresh => REFRESH_COOLDOWN,
+                    KeyFetch::Cached => KEYS_TTL,
+                };
                 if at.elapsed() < max_age {
                     return Ok(set.clone());
                 }
@@ -74,6 +88,14 @@ impl AppleKeys for AppleHttpKeys {
 pub struct AppleVerifier {
     audience: String,
     keys: Arc<dyn AppleKeys>,
+}
+
+impl std::fmt::Debug for AppleVerifier {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AppleVerifier")
+            .field("audience", &self.audience)
+            .finish_non_exhaustive()
+    }
 }
 
 #[derive(Debug, PartialEq)]
@@ -122,10 +144,10 @@ impl AppleVerifier {
             return Err("unexpected algorithm".into());
         }
         let kid = header.kid.ok_or("no key id")?;
-        let mut set = self.keys.keys(false).await?;
+        let mut set = self.keys.keys(KeyFetch::Cached).await?;
         if set.find(&kid).is_none() {
             // Apple rotates keys now and then.
-            set = self.keys.keys(true).await?;
+            set = self.keys.keys(KeyFetch::Refresh).await?;
         }
         let jwk = set.find(&kid).ok_or("unknown key id")?;
         let key = DecodingKey::from_jwk(jwk).map_err(|e| format!("key: {e}"))?;

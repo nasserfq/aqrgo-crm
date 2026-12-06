@@ -1,3 +1,10 @@
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "integration test: a failed step should fail the test"
+)]
+
 use std::sync::{Arc, Mutex};
 
 use auth::{AuthConfig, AuthService, Channel, CodeMailer};
@@ -7,7 +14,7 @@ use telegram::{Bot, Buttons, Incoming, Outbox};
 
 // ---------- fakes ----------
 
-#[allow(dead_code)]
+#[allow(dead_code, reason = "fields are kept to read in failure output")]
 #[derive(Clone, Debug)]
 enum Out {
     Send {
@@ -36,7 +43,7 @@ impl Outbox for Recorder {
             text: text.into(),
             buttons,
         });
-        Ok(100 + v.len() as i32)
+        Ok(100 + i32::try_from(v.len()).unwrap())
     }
     async fn edit(
         &self,

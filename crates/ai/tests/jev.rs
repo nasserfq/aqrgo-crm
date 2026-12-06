@@ -1,3 +1,10 @@
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "integration test: a failed step should fail the test"
+)]
+
 //! Jev (TypeSafe) judgments around Bedrock extraction: Jev answers typed
 //! questions, code decides what to do with them.
 

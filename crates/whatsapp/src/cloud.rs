@@ -132,6 +132,16 @@ pub struct CloudApi {
     phone_number_id: String,
 }
 
+/// Leaves out the access token.
+impl std::fmt::Debug for CloudApi {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CloudApi")
+            .field("base_url", &self.base_url)
+            .field("phone_number_id", &self.phone_number_id)
+            .finish_non_exhaustive()
+    }
+}
+
 impl CloudApi {
     pub fn new(token: String, phone_number_id: String) -> Self {
         Self::with_base_url(GRAPH_URL.into(), token, phone_number_id)
@@ -205,7 +215,7 @@ impl CloudApi {
 
 /// The bot's [`Outbox`] on WhatsApp. WhatsApp can't edit a sent message, so an
 /// edit is sent as a new message, and there is no callback to acknowledge.
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct CloudOutbox(pub CloudApi);
 
 #[async_trait::async_trait]

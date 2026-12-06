@@ -1,6 +1,6 @@
 //! Dates in Saudi format: weekday, Umm al-Qura Hijri date, and Gregorian date.
 
-use chrono::{Datelike, FixedOffset, NaiveDate, Utc};
+use chrono::{Datelike, NaiveDate, TimeDelta, Utc};
 use icu_calendar::{cal::Hijri, Date};
 
 use crate::digits::to_ascii_digits;
@@ -31,8 +31,7 @@ const HIJRI_MONTHS: [&str; 12] = [
 
 /// Today's date in Riyadh (UTC+3, no daylight saving).
 pub fn today_riyadh() -> NaiveDate {
-    let riyadh = FixedOffset::east_opt(3 * 3600).expect("valid offset");
-    Utc::now().with_timezone(&riyadh).date_naive()
+    (Utc::now() + TimeDelta::hours(3)).date_naive()
 }
 
 pub fn weekday_ar(d: NaiveDate) -> &'static str {
@@ -41,7 +40,11 @@ pub fn weekday_ar(d: NaiveDate) -> &'static str {
 
 /// Hijri (Umm al-Qura) date as "22 جمادى الأولى 1448هـ".
 pub fn hijri_ar(d: NaiveDate) -> String {
-    match Date::try_new_iso(d.year(), d.month() as u8, d.day() as u8) {
+    // chrono months (1-12) and days (1-31) always fit in a u8.
+    let (Ok(month), Ok(day)) = (u8::try_from(d.month()), u8::try_from(d.day())) else {
+        return String::new();
+    };
+    match Date::try_new_iso(d.year(), month, day) {
         Ok(iso) => {
             let h = iso.to_calendar(Hijri::new_umm_al_qura());
             let month = HIJRI_MONTHS[(h.month().ordinal as usize).saturating_sub(1).min(11)];
@@ -100,6 +103,15 @@ mod tests {
 
     fn d(y: i32, m: u32, day: u32) -> NaiveDate {
         NaiveDate::from_ymd_opt(y, m, day).unwrap()
+    }
+
+    #[test]
+    fn today_riyadh_is_utc_plus_three() {
+        let riyadh = chrono::FixedOffset::east_opt(3 * 3600).unwrap();
+        assert_eq!(
+            today_riyadh(),
+            Utc::now().with_timezone(&riyadh).date_naive()
+        );
     }
 
     #[test]
