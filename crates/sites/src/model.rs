@@ -112,17 +112,17 @@ pub struct PublicListing {
     pub frontages: String,
 }
 
-impl From<&listings::Listing> for PublicListing {
-    fn from(l: &listings::Listing) -> Self {
+impl From<listings::Listing> for PublicListing {
+    fn from(l: listings::Listing) -> Self {
         Self {
-            offer_type: l.offer_type.clone(),
-            location: l.location.clone(),
-            area: l.area.clone(),
-            price: l.price.clone(),
-            rooms: l.rooms.clone(),
-            bathrooms: l.bathrooms.clone(),
-            floors: l.floors.clone(),
-            frontages: l.frontages.clone(),
+            offer_type: l.offer_type,
+            location: l.location,
+            area: l.area,
+            price: l.price,
+            rooms: l.rooms,
+            bathrooms: l.bathrooms,
+            floors: l.floors,
+            frontages: l.frontages,
         }
     }
 }

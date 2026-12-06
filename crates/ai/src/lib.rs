@@ -131,6 +131,7 @@ pub mod faithful;
 pub mod jev;
 pub mod offer_type;
 
+#[derive(Debug)]
 pub struct BedrockExtractor {
     client: aws_sdk_bedrockruntime::Client,
     model_id: String,

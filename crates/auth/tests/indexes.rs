@@ -1,3 +1,10 @@
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "integration test: a failed step should fail the test"
+)]
+
 //! Every hot or growing query in the auth schema is served by an index.
 
 #[tokio::test]

@@ -85,6 +85,13 @@ pub struct AuthWeb {
     http: reqwest::Client,
 }
 
+/// Leaves out the config, which holds OAuth client secrets.
+impl std::fmt::Debug for AuthWeb {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AuthWeb").finish_non_exhaustive()
+    }
+}
+
 impl AuthWeb {
     pub fn new(service: AuthService, config: WebConfig) -> Self {
         let apple_keys = std::sync::Arc::new(AppleHttpKeys::default());
@@ -528,8 +535,14 @@ async fn google_start(
             ("state", state.as_str()),
             ("prompt", "select_account"),
         ],
-    )
-    .expect("valid google url");
+    );
+    let url = match url {
+        Ok(url) => url,
+        Err(e) => {
+            tracing::error!(error = %e, "could not build the google sign-in url");
+            return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+        }
+    };
     let cookie = Cookie::build((STATE_COOKIE, state))
         .path("/auth/google")
         .http_only(true)
@@ -745,8 +758,14 @@ async fn apple_start(State(s): State<AuthWeb>, jar: CookieJar) -> Response {
             ("state", state.as_str()),
             ("nonce", nonce.as_str()),
         ],
-    )
-    .expect("valid apple url");
+    );
+    let url = match url {
+        Ok(url) => url,
+        Err(e) => {
+            tracing::error!(error = %e, "could not build the apple sign-in url");
+            return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+        }
+    };
     let cookie = Cookie::build((APPLE_STATE_COOKIE, state))
         .path("/auth/apple")
         .http_only(true)

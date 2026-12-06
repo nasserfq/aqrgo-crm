@@ -20,7 +20,7 @@ const COLUMNS: &str =
                        whatsapp, email, address, map_url, accent, logo IS NOT NULL AS has_logo";
 
 /// The only way other modules read or write sites.
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct SitesService {
     pool: PgPool,
     listings: ListingsService,
@@ -151,7 +151,7 @@ impl SitesService {
         let listings = self
             .available_listings(site.owner_id)
             .await?
-            .iter()
+            .into_iter()
             .filter(|l| !hidden.contains(&l.id))
             .map(PublicListing::from)
             .collect();

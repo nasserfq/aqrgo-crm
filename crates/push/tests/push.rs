@@ -1,3 +1,10 @@
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "integration test: a failed step should fail the test"
+)]
+
 //! Push notifications: phones register, new leads from Telegram/WhatsApp
 //! notify the owner's phones through a background job, dead tokens are dropped.
 

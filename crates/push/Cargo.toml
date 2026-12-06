@@ -20,3 +20,6 @@ reqwest.workspace = true
 [dev-dependencies]
 tokio.workspace = true
 testkit.workspace = true
+
+[lints]
+workspace = true

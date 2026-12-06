@@ -1,3 +1,10 @@
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "integration test: a failed step should fail the test"
+)]
+
 //! The WhatsApp seam end to end: Meta's signed webhook in, the bot's replies
 //! out to a fake Graph API, leads saved to the right account.
 

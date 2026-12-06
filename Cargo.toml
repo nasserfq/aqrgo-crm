@@ -28,8 +28,10 @@ subtle = "2"
 axum-extra = { version = "0.10", features = ["cookie"] }
 tower-http = { version = "0.6", features = ["trace"] }
 aws-config = { version = "1", features = ["behavior-version-latest"] }
-aws-sdk-sesv2 = "1"
-aws-sdk-bedrockruntime = "1"
+# Without the SDKs' legacy "rustls" feature (old rustls 0.21 / hyper 0.14 stack
+# with open advisories); the default HTTPS client (rustls 0.23) is what they use.
+aws-sdk-sesv2 = { version = "1", default-features = false, features = ["sigv4a", "default-https-client", "rt-tokio"] }
+aws-sdk-bedrockruntime = { version = "1", default-features = false, features = ["default-https-client", "rt-tokio"] }
 aws-smithy-types = "1"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 rand = "0.8"
@@ -48,3 +50,31 @@ telegram = { path = "crates/telegram" }
 whatsapp = { path = "crates/whatsapp" }
 sites = { path = "crates/sites" }
 push = { path = "crates/push" }
+
+# Lint floor from the ohmyrust skill (BeautifulRust). Every crate opts in with `[lints] workspace = true`.
+
+[workspace.lints.rust]
+unsafe_code = "warn"
+missing_debug_implementations = "warn"
+
+[workspace.lints.clippy]
+# Safety & explicitness
+undocumented_unsafe_blocks = "deny"
+allow_attributes_without_reason = "deny"
+
+# No panics in production paths (tests exempted via clippy.toml)
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+
+# Prevent silent lossy casts
+cast_possible_truncation = "warn"
+cast_sign_loss = "warn"
+cast_lossless = "warn"
+
+# Readability, async safety & hygiene
+await_holding_lock = "deny"
+large_futures = "warn"
+fn_params_excessive_bools = "deny"
+dbg_macro = "deny"
+todo = "warn"

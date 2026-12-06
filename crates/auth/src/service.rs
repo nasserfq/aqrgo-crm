@@ -83,6 +83,7 @@ pub trait CodeMailer: Send + Sync {
 }
 
 /// Queues the login-code email on the mailer's background job.
+#[derive(Debug)]
 pub struct MailerCodeSender {
     pub mailer: mailer::Mailer,
     /// Public site address, used for the logo and link in the email.
@@ -174,6 +175,13 @@ pub struct AuthService {
     pool: PgPool,
     mailer: Arc<dyn CodeMailer>,
     config: AuthConfig,
+}
+
+/// Leaves out the config, which holds signing secrets.
+impl std::fmt::Debug for AuthService {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AuthService").finish_non_exhaustive()
+    }
 }
 
 impl AuthService {

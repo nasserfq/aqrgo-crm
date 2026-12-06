@@ -1,3 +1,10 @@
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "integration test: a failed step should fail the test"
+)]
+
 use listings::{ListingInput, ListingsService, Source, Status};
 use sites::{SiteInput, SitesError, SitesService};
 

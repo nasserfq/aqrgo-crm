@@ -1,3 +1,10 @@
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "integration test: a failed step should fail the test"
+)]
+
 //! End-to-end through HTTP: sign in with an emailed code, add a row, see it,
 //! and confirm another user can't.
 

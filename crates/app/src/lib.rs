@@ -47,6 +47,17 @@ pub struct Modules {
     pool: PgPool,
 }
 
+/// Leaves out the webhook secrets.
+impl std::fmt::Debug for Modules {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Modules")
+            .field("telegram", &self.telegram_secret.is_some())
+            .field("whatsapp", &self.whatsapp.is_some())
+            .field("extractor", &self.extractor.is_some())
+            .finish_non_exhaustive()
+    }
+}
+
 impl Modules {
     pub fn new(
         pool: PgPool,

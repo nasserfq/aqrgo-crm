@@ -65,7 +65,7 @@ struct Notify {
     data: Value,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct PushService {
     pool: PgPool,
     jobs: jobs::Jobs,
@@ -282,6 +282,17 @@ pub fn register(
 pub struct ExpoSender {
     http: reqwest::Client,
     access_token: Option<String>,
+}
+
+impl std::fmt::Debug for ExpoSender {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ExpoSender")
+            .field(
+                "access_token",
+                &self.access_token.as_ref().map(|_| "<redacted>"),
+            )
+            .finish_non_exhaustive()
+    }
 }
 
 impl ExpoSender {

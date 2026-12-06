@@ -1,3 +1,10 @@
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "integration test: a failed step should fail the test"
+)]
+
 use std::sync::{Arc, Mutex};
 
 use auth::{AuthConfig, AuthError, AuthService, Channel, CodeMailer, LinkOutcome};

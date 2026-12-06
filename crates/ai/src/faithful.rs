@@ -76,6 +76,12 @@ pub struct SpellingGuard {
     inner: Arc<dyn LeadExtractor>,
 }
 
+impl std::fmt::Debug for SpellingGuard {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SpellingGuard").finish_non_exhaustive()
+    }
+}
+
 impl SpellingGuard {
     pub fn new(inner: Arc<dyn LeadExtractor>) -> Self {
         Self { inner }
@@ -146,9 +152,7 @@ pub(crate) fn normalize(s: &str) -> String {
             'ة' => 'ه',
             'ؤ' => 'و',
             'ئ' => 'ي',
-            '\u{0660}'..='\u{0669}' => char::from(b'0' + (c as u32 - 0x0660) as u8),
-            '\u{06F0}'..='\u{06F9}' => char::from(b'0' + (c as u32 - 0x06F0) as u8),
-            _ => c,
+            _ => common::digits::ascii_digit(c).unwrap_or(c),
         })
         .collect::<String>()
         .to_lowercase()

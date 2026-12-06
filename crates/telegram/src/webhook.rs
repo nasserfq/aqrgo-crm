@@ -32,6 +32,13 @@ pub const WEBHOOK_PATH: &str = "/telegram/webhook";
 #[derive(Clone)]
 pub struct TelegramOutbox(pub teloxide_core::Bot);
 
+/// Leaves out the bot, whose client carries the bot token.
+impl std::fmt::Debug for TelegramOutbox {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TelegramOutbox").finish_non_exhaustive()
+    }
+}
+
 fn markup(b: Buttons) -> Option<ReplyMarkup> {
     match b {
         Buttons::None => None,

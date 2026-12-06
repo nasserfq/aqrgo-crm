@@ -11,3 +11,6 @@ icu_calendar.workspace = true
 serde.workspace = true
 sqlx.workspace = true
 askama.workspace = true
+
+[lints]
+workspace = true

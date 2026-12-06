@@ -1,3 +1,10 @@
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "integration test: a failed step should fail the test"
+)]
+
 //! Live probe against the TypeSafe API with sample Arabic messages.
 //! Run by hand only: TYPESAFE_API_KEY=... cargo test -p ai --test jev_live -- --ignored --nocapture
 
