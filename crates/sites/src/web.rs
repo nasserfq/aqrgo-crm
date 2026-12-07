@@ -201,7 +201,9 @@ async fn tls_check(State(s): State<SitesWeb>, Query(q): Query<TlsQuery>) -> Resp
 /// One available listing on the form, with whether the site shows it.
 struct ListingChoice {
     id: i64,
-    label: String,
+    offer_type: String,
+    location: String,
+    price: String,
     shown: bool,
 }
 
@@ -254,12 +256,9 @@ impl SettingsPage {
             .into_iter()
             .map(|l| ListingChoice {
                 id: l.id,
-                label: [l.offer_type.as_str(), l.location.as_str(), l.price.as_str()]
-                    .iter()
-                    .filter(|v| !v.is_empty())
-                    .copied()
-                    .collect::<Vec<_>>()
-                    .join(" · "),
+                offer_type: l.offer_type,
+                location: l.location,
+                price: l.price,
                 shown: !hidden.contains(&l.id),
             })
             .collect();

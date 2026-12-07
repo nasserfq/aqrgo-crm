@@ -11,10 +11,10 @@
 </section>
 
 <section class="kpis no-print" aria-label="ملخص العروض">
-  <div class="kpi liquid"><small><i class="dot all"></i>كل العروض</small><b data-count="{{ counts.all }}">{{ counts.all }}</b><span class="kbar"><i class="all" style="--w:{% if counts.all > 0 %}100{% else %}0{% endif %}%"></i></span></div>
-  <div class="kpi"><small><i class="dot available"></i>متاح</small><b data-count="{{ counts.available }}">{{ counts.available }}</b><span class="kbar"><i class="available" style="--w:{{ counts.available_pct() }}%"></i></span></div>
-  <div class="kpi"><small><i class="dot reserved"></i>محجوز</small><b data-count="{{ counts.reserved }}">{{ counts.reserved }}</b><span class="kbar"><i class="reserved" style="--w:{{ counts.reserved_pct() }}%"></i></span></div>
-  <div class="kpi"><small><i class="dot sold"></i>مباع</small><b data-count="{{ counts.sold }}">{{ counts.sold }}</b><span class="kbar"><i class="sold" style="--w:{{ counts.sold_pct() }}%"></i></span></div>
+  <div class="kpi liquid"><small>كل العروض</small><b data-count="{{ counts.all }}">{{ counts.all }}</b><span class="kbar"><i class="all" style="--w:{% if counts.all > 0 %}100{% else %}0{% endif %}%"></i></span></div>
+  <div class="kpi"><small>متاح</small><b data-count="{{ counts.available }}">{{ counts.available }}</b><span class="kbar"><i class="available" style="--w:{{ counts.available_pct() }}%"></i></span></div>
+  <div class="kpi"><small>محجوز</small><b data-count="{{ counts.reserved }}">{{ counts.reserved }}</b><span class="kbar"><i class="reserved" style="--w:{{ counts.reserved_pct() }}%"></i></span></div>
+  <div class="kpi"><small>مباع</small><b data-count="{{ counts.sold }}">{{ counts.sold }}</b><span class="kbar"><i class="sold" style="--w:{{ counts.sold_pct() }}%"></i></span></div>
 </section>
 
 <section class="toolbar no-print">
@@ -105,7 +105,7 @@
     if (!on || !ind) return;
     var box = on.parentElement;
     ind.style.width = box.offsetWidth + 'px';
-    ind.style.left = box.offsetLeft + 'px';
+    ind.style.transform = 'translateX(' + box.offsetLeft + 'px)';
   }
   if (seg) {
     seg.addEventListener('change', moveSeg);

@@ -22,6 +22,9 @@
   --soft: color-mix(in srgb, var(--accent) 9%, var(--bg));
   --deep: color-mix(in srgb, var(--accent) 70%, #000);
   --display: "Alexandria", "IBM Plex Sans Arabic", Tahoma, sans-serif;
+  --wa: #138040;
+  --on-accent: #fff;
+  --shadow: rgba(0, 0, 0, .18);
   font-family: "IBM Plex Sans Arabic", "Segoe UI", Tahoma, sans-serif;
   color-scheme: light;
 }
@@ -35,28 +38,31 @@
 }
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; }
+html, body { overflow-x: clip; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 body { margin: 0; background: var(--bg); color: var(--ink); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
 a { color: inherit; }
 .wrap { width: min(1120px, 100% - 32px); margin-inline: auto; }
 h1, h2, h3, .brand { font-family: var(--display); letter-spacing: -.01em; line-height: 1.25; }
+h1, h2 { overflow-wrap: break-word; min-width: 0; text-wrap: balance; }
 
 header.top { position: sticky; top: 0; z-index: 5; background: color-mix(in srgb, var(--bg) 86%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
 header.top .wrap { display: flex; align-items: center; gap: 20px; min-height: 68px; }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 1.1rem; text-decoration: none; }
 .brand img, .brand .initial { width: 40px; height: 40px; border-radius: 10px; object-fit: contain; flex: none; }
-.brand .initial { display: grid; place-items: center; background: var(--accent); color: #fff; font-size: 1.2rem; }
+.brand .initial { display: grid; place-items: center; background: var(--accent); color: var(--on-accent); font-size: 1.2rem; }
 header.top nav { display: flex; gap: 4px; margin-inline-start: auto; }
 header.top nav a { padding: 6px 12px; text-decoration: none; color: var(--muted); font-weight: 500; border-radius: 8px; }
 header.top nav a:hover { color: var(--ink); background: var(--soft); }
 
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 22px; border-radius: 12px; font-family: inherit; font-size: 1rem; font-weight: 600; line-height: 1; text-decoration: none; border: 1px solid var(--line); background: var(--surface); color: var(--ink); transition: transform .15s ease, background .2s ease; }
 .btn:active { transform: scale(.97); }
-.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-.btn.wa { background: #1fa855; border-color: #1fa855; color: #fff; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.btn.wa { background: var(--wa); border-color: var(--wa); color: var(--on-accent); }
 .btn svg { width: 20px; height: 20px; flex: none; }
 
 .hero { padding: clamp(56px, 10vw, 120px) 0 clamp(48px, 8vw, 96px); background: radial-gradient(120% 90% at 85% 0%, var(--soft), transparent 60%); }
-.hero .eyebrow { display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); color: var(--deep); font-weight: 600; font-size: .9rem; }
+.hero .licence-line { margin-top: 14px; color: var(--muted); font-size: .95rem; }
 .hero h1 { font-size: clamp(2.1rem, 5.6vw, 4rem); font-weight: 800; margin: 20px 0 14px; max-width: 18ch; }
 .hero p.lead { font-size: clamp(1.05rem, 1.8vw, 1.25rem); color: var(--muted); max-width: 52ch; margin: 0 0 30px; }
 .hero .actions { display: flex; flex-wrap: wrap; gap: 12px; }
@@ -86,7 +92,7 @@ section.block .sub { color: var(--muted); margin: 0 0 32px; max-width: 60ch; }
 .empty { color: var(--muted); }
 
 .license { display: flex; flex-wrap: wrap; align-items: center; gap: 18px 28px; padding: 28px; border-radius: 20px; background: var(--soft); }
-.license .seal { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: #fff; flex: none; }
+.license .seal { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--on-accent); flex: none; }
 .license .seal svg { width: 30px; height: 30px; }
 .license strong { display: block; font-family: var(--display); font-size: 1.15rem; }
 .license .num { font-family: var(--display); font-size: 1.5rem; font-weight: 700; letter-spacing: .04em; direction: ltr; unicode-bidi: isolate; }
@@ -100,7 +106,7 @@ footer { padding: 32px 0 96px; color: var(--muted); font-size: .9rem; border-top
 footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; }
 footer a { color: var(--muted); }
 
-.float-wa { position: fixed; inset-inline-start: 18px; bottom: 18px; z-index: 6; width: 58px; height: 58px; border-radius: 50%; display: grid; place-items: center; background: #1fa855; color: #fff; box-shadow: 0 10px 30px rgba(0,0,0,.18); }
+.float-wa { position: fixed; inset-inline-start: 18px; bottom: 18px; z-index: 6; width: 58px; height: 58px; border-radius: 50%; display: grid; place-items: center; background: var(--wa); color: var(--on-accent); box-shadow: 0 10px 30px var(--shadow); }
 .float-wa svg { width: 30px; height: 30px; }
 
 .reveal { animation: rise .7s cubic-bezier(.23,1,.32,1) both; }
@@ -135,9 +141,9 @@ footer a { color: var(--muted); }
 
 <section class="hero">
   <div class="wrap reveal">
-    {% if !site.license_no.is_empty() %}<span class="eyebrow">وسيط عقاري مرخّص · فال <span dir="ltr">{{ site.license_no }}</span></span>{% endif %}
     <h1>{% if !site.tagline.is_empty() %}{{ site.tagline }}{% else %}{{ site.company_name }}{% endif %}</h1>
     <p class="lead">{% if !site.tagline.is_empty() %}{{ site.company_name }}. {% endif %}نساعدك في البيع والشراء والتأجير بثقة ووضوح، من أول اتصال حتى توقيع العقد.</p>
+    {% if !site.license_no.is_empty() %}<p class="licence-line">وسيط عقاري مرخّص، رخصة فال <span dir="ltr">{{ site.license_no }}</span></p>{% endif %}
     <div class="actions">
       {% if let Some(link) = wa %}<a class="btn wa" href="{{ link }}" target="_blank" rel="noopener">{% include "wa_icon.html" %}راسلنا على واتساب</a>{% endif %}
       <a class="btn" href="#properties">تصفح العقارات</a>
@@ -221,7 +227,7 @@ footer a { color: var(--muted); }
       {% if let Some(link) = tel %}<a href="{{ link }}"><span>اتصال</span><b dir="ltr">{{ site.phone }}</b></a>{% endif %}
       {% if !site.email.is_empty() %}<a href="mailto:{{ site.email }}"><span>البريد الإلكتروني</span><b dir="ltr">{{ site.email }}</b></a>{% endif %}
       {% if !site.address.is_empty() %}
-        {% if !site.map_url.is_empty() %}<a href="{{ site.map_url }}" target="_blank" rel="noopener"><span>العنوان · افتح الخريطة</span><b>{{ site.address }}</b></a>
+        {% if !site.map_url.is_empty() %}<a href="{{ site.map_url }}" target="_blank" rel="noopener"><span>العنوان (افتح الخريطة)</span><b>{{ site.address }}</b></a>
         {% else %}<div><span>العنوان</span><b>{{ site.address }}</b></div>{% endif %}
       {% elif !site.map_url.is_empty() %}<a href="{{ site.map_url }}" target="_blank" rel="noopener"><span>الموقع</span><b>افتح الخريطة</b></a>
       {% endif %}

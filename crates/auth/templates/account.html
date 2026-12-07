@@ -3,7 +3,6 @@
 {% block nav %}{% include "nav.html" %}{% endblock %}
 {% block content %}
 <section class="card narrow account">
-  <span class="eyebrow">الحساب</span>
   <h1>حسابي</h1>
   <div class="profile">
     <span class="avatar" aria-hidden="true">{{ user.name.chars().next().unwrap_or('A') }}</span>

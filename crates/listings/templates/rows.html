@@ -1,6 +1,6 @@
 {% for l in listings %}
 <tr onclick="location.href='/listings/{{ l.id }}'" tabindex="0" onkeydown="if(event.key==='Enter')location.href='/listings/{{ l.id }}'">
-  <td class="num">{{ l.number() }}{% if l.source == "telegram" %}<span class="src" title="أضيف من تيليجرام">✈</span>{% elif l.source == "whatsapp" %}<span class="src" title="أضيف من واتساب">✆</span>{% endif %}</td>
+  <td class="num">{{ l.number() }}{% if l.source == "telegram" %}<span title="أضيف من تيليجرام"><span class="sr-only">أضيف من تيليجرام</span><svg class="src" width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3 3 10.5l7 2.5 2.5 7L21 3Zm0 0-11 10" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></span>{% elif l.source == "whatsapp" %}<span title="أضيف من واتساب"><span class="sr-only">أضيف من واتساب</span><svg class="src" width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5 5.3 16A8 8 0 1 1 8 18.7L4 19.5Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></span>{% endif %}</td>
   <td class="strong offer">{{ l.offer_type }}</td>
   <td data-label="رقم المخطط">{{ l.plan_no }}</td>
   <td data-label="رقم القطعة">{{ l.plot_no }}</td>
