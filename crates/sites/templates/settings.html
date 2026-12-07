@@ -5,8 +5,8 @@
 <section class="card form-card site-settings">
   <div class="card-head">
     <div>
-      <span class="eyebrow">صفحة مكتبك على الإنترنت</span>
       <h1>موقعي</h1>
+      <p class="muted head-hint">صفحة مكتبك على الإنترنت</p>
     </div>
     {% if exists && is_published %}
     <a class="btn" href="{{ site_url }}" target="_blank" rel="noopener">عرض الموقع ↗</a>
@@ -111,7 +111,7 @@
       <label class="check">
         <input type="hidden" name="listed" value="{{ c.id }}">
         <input type="checkbox" name="show" value="{{ c.id }}" {% if c.shown %}checked{% endif %}>
-        <span>{{ c.label }}</span>
+        <span class="choice"><b>{{ c.offer_type }}</b>{% if !c.location.is_empty() %}<small>{{ c.location }}</small>{% endif %}{% if !c.price.is_empty() %}<small>{{ c.price }}</small>{% endif %}</span>
       </label>
       {% endfor %}
       </div>

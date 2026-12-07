@@ -72,7 +72,6 @@
      <div class="chat-b"><div class="bub" id="typed"></div><div class="bub bot" id="botr">وصل! أرتّبه لك الحين…</div></div>
     </div></div>
     <div class="scene s2"><div class="lcard win">
-     <div class="dots"><i></i><i></i><i></i></div>
      <div class="wheel">
       <svg viewBox="0 0 540 330">
        <defs>
@@ -111,7 +110,7 @@
   <div class="lhead" data-r><h2>كل اللي يحتاجه مكتبك.. بدون تعقيد.</h2></div>
   <div class="bento">
    <div class="tile t1 liquid" data-r><h3>موقع خاص لمكتبك</h3><p>اختر العروض اللي تبيها تظهر، ونسوي لك صفحة عامة على اسمك تشاركها مع عملائك.</p>
-    <div class="browser"><div class="bar"><i></i><i></i><i></i><span>yourname.aqrgo.com</span></div><div class="site-mock"><div></div><div></div><div></div></div><div class="follow" aria-hidden="true"><span class="btn">شوف موقعك</span></div></div></div>
+    <div class="browser"><div class="bar"><span>yourname.aqrgo.com</span></div><div class="site-mock"><div></div><div></div><div></div></div><div class="follow" aria-hidden="true"><span class="btn">شوف موقعك</span></div></div></div>
    <div class="tile t2 liquid" data-r style="--s:1"><h3>التاريخ بتقويمين</h3><p>كل عرض مؤرخ هجري وميلادي.</p><div class="flip"><span id="hij">الهجري</span><span id="greg">الميلادي</span></div></div>
    <div class="tile t3 liquid" data-r style="--s:2"><h3>حالة كل عرض</h3><p>غيّرها بضغطة من الجدول أو البوت.</p><div class="cycle"><span class="pill available">متاح</span><span class="pill reserved">محجوز</span><span class="pill sold">مباع</span></div></div>
    <div class="tile t4 liquid" data-r style="--s:3"><h3>بحث فوري</h3><p>اكتب رقم مخطط أو اسم حي، والجدول يتصفى وأنت تكتب.</p><div class="lsq" aria-hidden="true"><i style="--i:0"></i><i style="--i:1"></i><i style="--i:2"></i><i style="--i:3"></i><i style="--i:4"></i></div></div>
@@ -166,6 +165,7 @@
   var RM = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
   document.body.classList.remove("no-js");
+  document.body.classList.add("js");
 
   // The logo's squares, large and faint behind the hero, falling into place.
   var sq = [[24,0,"#c3b1f6"],[12,12,"#a68bef"],[24,12,"#a68bef"],[36,12,"#a68bef"],[0,24,"#6c4fd8"],[12,24,"#6c4fd8"],[24,24,"#6c4fd8"],[36,24,"#6c4fd8"],[48,24,"#6c4fd8"],[0,36,"#4f37b0"],[12,36,"#4f37b0"],[36,36,"#4f37b0"],[48,36,"#4f37b0"],[0,48,"#34237a"],[12,48,"#34237a"],[36,48,"#34237a"],[48,48,"#34237a"]];
@@ -221,7 +221,7 @@
     $("#wk").textContent = f[0]; $("#wv").textContent = f[1];
     o.classList.remove("in"); void o.offsetWidth; o.classList.add("in");
     $("#wn").textContent = (i + 1) + " من " + WF.length;
-    $("#wbar").style.width = ((i + 1) / WF.length * 100) + "%";
+    $("#wbar").style.transform = "scaleX(" + ((i + 1) / WF.length) + ")";
     wring.classList.remove("pulse"); void wring.getBBox(); wring.classList.add("pulse");
   }
   var ez = function (t) { return t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; };

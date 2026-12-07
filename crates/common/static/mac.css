@@ -1,3 +1,4 @@
+/* Hallmark · shape: app screen, kept · genre: modern-minimal · theme: brand · redesign: polish · the Mac shell over app.css (see the stamp there) · v2.0.0 */
 /* ---------- The Mac app ----------
    The Mac app sets <html data-shell="mac"> (desktop/src-tauri/src/mac.rs).
    The window has no title bar: the traffic lights sit at the top left of a
@@ -5,33 +6,79 @@
    sidebar material). Everything here looks and behaves like AppKit: system
    font at 13px, small controls, hairlines, no page animations. */
 
+:root {
+  /* Raw palette: every colour a rule uses directly, lifted into a token (Hallmark gate 48). */
+  --black-a12: rgba(0, 0, 0, .12);
+  --black-a20: rgba(0, 0, 0, .2);
+  --black-a6: rgba(0, 0, 0, .06);
+  --c-1d1d1f: #1d1d1f;
+  --c-2a2930: #2a2930;
+  --c-767680-a12: rgba(118, 118, 128, .12);
+  --c-8f75ea: #8f75ea;
+  --c-d70015: #d70015;
+  --c-ecebf1: #ecebf1;
+  --c-ff6961: #ff6961;
+  --white-a0: rgba(255, 255, 255, 0);
+  --white-a16: rgba(255, 255, 255, .16);
+  --white-a22: rgba(255, 255, 255, .22);
+  --white-a25: rgba(255, 255, 255, .25);
+  --black-a10: rgba(0, 0, 0, .1);
+  --black-a14: rgba(0, 0, 0, .14);
+  --black-a16: rgba(0, 0, 0, .16);
+  --black-a5: rgba(0, 0, 0, .05);
+  --black-a50: rgba(0, 0, 0, .5);
+  --black-a9: rgba(0, 0, 0, .09);
+  --c-1e1e20: #1e1e20;
+  --c-1e1e20-a80: rgba(30, 30, 32, .8);
+  --c-252528: #252528;
+  --c-26242e-a45: rgba(38, 36, 46, .45);
+  --c-3a3a3d: #3a3a3d;
+  --c-4b33a8: #4b33a8;
+  --c-5d45bd: #5d45bd;
+  --c-6a4fd3: #6a4fd3;
+  --c-6a4fd3-a12: rgba(106, 79, 211, .12);
+  --c-6a4fd3-a38: rgba(106, 79, 211, .38);
+  --c-6e6e73: #6e6e73;
+  --c-98989d: #98989d;
+  --c-c9b8f8: #c9b8f8;
+  --c-eceaf2-a50: rgba(236, 234, 242, .5);
+  --c-f5f5f7: #f5f5f7;
+  --l4: #a68bef;
+  --l4-a16: rgba(166, 139, 239, .16);
+  --l4-a45: rgba(166, 139, 239, .45);
+  --white-a10: rgba(255, 255, 255, .1);
+  --white-a12: rgba(255, 255, 255, .12);
+  --white-a6: rgba(255, 255, 255, .06);
+  --white-a80: rgba(255, 255, 255, .8);
+}
+
 .nav-ico, .nav-section, .who-avatar, .mac-titlebar { display: none; }
 
 [data-shell="mac"] {
   --side: 220px;
   --bar: 52px;
   --lights: 92px; /* room for the traffic lights, always at the physical left */
-  --bg: #ffffff;
-  --surface: #ffffff;
-  --ink: #1d1d1f;
-  --muted: #6e6e73;
-  --line: rgba(0, 0, 0, .1);
-  --line-strong: rgba(0, 0, 0, .16);
-  --zebra: #f5f5f7;
-  --accent: #6a4fd3;
-  --accent-deep: #4b33a8;
-  --accent-soft: rgba(106, 79, 211, .12);
-  --sel: #6a4fd3;
-  --sel-ink: #ffffff;
-  --side-bg: rgba(236, 234, 242, .5);
-  --side-hover: rgba(0, 0, 0, .05);
-  --side-active: rgba(0, 0, 0, .09);
-  --bar-bg: rgba(255, 255, 255, .8);
-  --control: #ffffff;
-  --control-edge: 0 0 0 .5px rgba(0, 0, 0, .16), 0 .5px 1.5px rgba(0, 0, 0, .12);
-  --field: #ffffff;
-  --field-edge: rgba(0, 0, 0, .14);
-  --ring: 0 0 0 3.5px rgba(106, 79, 211, .38);
+  --bg: var(--white);
+  --surface: var(--white);
+  --ink: var(--c-1d1d1f);
+  --muted: var(--c-6e6e73);
+  --line: var(--black-a10);
+  --line-strong: var(--black-a16);
+  --zebra: var(--c-f5f5f7);
+  --accent: var(--c-6a4fd3);
+  --accent-deep: var(--c-4b33a8);
+  --accent-soft: var(--c-6a4fd3-a12);
+  --sel: var(--c-6a4fd3);
+  --sel-ink: var(--white);
+  --side-bg: var(--c-eceaf2-a50);
+  --side-hover: var(--black-a5);
+  --side-active: var(--black-a9);
+  --bar-bg: var(--white-a80);
+  --control: var(--white);
+  --control-edge: 0 0 0 .5px var(--black-a16), 0 .5px 1.5px var(--black-a12);
+  --field: var(--white);
+  --field-edge: var(--black-a14);
+  --ring: 0 0 0 3.5px var(--c-6a4fd3-a38);
   --radius: 6px;
   --display: -apple-system, BlinkMacSystemFont, "SF Arabic", "SF Pro Text", "Geeza Pro", sans-serif;
   font-family: var(--display);
@@ -39,26 +86,26 @@
 }
 @media (prefers-color-scheme: dark) {
   [data-shell="mac"] {
-    --bg: #1e1e20;
-    --surface: #1e1e20;
-    --ink: #f5f5f7;
-    --muted: #98989d;
-    --line: rgba(255, 255, 255, .1);
-    --line-strong: rgba(255, 255, 255, .16);
-    --zebra: #252528;
-    --accent: #a68bef;
-    --accent-deep: #c9b8f8;
-    --accent-soft: rgba(166, 139, 239, .16);
-    --sel: #5d45bd;
-    --side-bg: rgba(38, 36, 46, .45);
-    --side-hover: rgba(255, 255, 255, .06);
-    --side-active: rgba(255, 255, 255, .1);
-    --bar-bg: rgba(30, 30, 32, .8);
-    --control: #3a3a3d;
-    --control-edge: 0 0 0 .5px rgba(0, 0, 0, .5), inset 0 .5px 0 rgba(255, 255, 255, .12);
-    --field: rgba(255, 255, 255, .06);
-    --field-edge: rgba(255, 255, 255, .12);
-    --ring: 0 0 0 3.5px rgba(166, 139, 239, .45);
+    --bg: var(--c-1e1e20);
+    --surface: var(--c-1e1e20);
+    --ink: var(--c-f5f5f7);
+    --muted: var(--c-98989d);
+    --line: var(--white-a10);
+    --line-strong: var(--white-a16);
+    --zebra: var(--c-252528);
+    --accent: var(--l4);
+    --accent-deep: var(--c-c9b8f8);
+    --accent-soft: var(--l4-a16);
+    --sel: var(--c-5d45bd);
+    --side-bg: var(--c-26242e-a45);
+    --side-hover: var(--white-a6);
+    --side-active: var(--white-a10);
+    --bar-bg: var(--c-1e1e20-a80);
+    --control: var(--c-3a3a3d);
+    --control-edge: 0 0 0 .5px var(--black-a50), inset 0 .5px 0 var(--white-a12);
+    --field: var(--white-a6);
+    --field-edge: var(--white-a12);
+    --ring: 0 0 0 3.5px var(--l4-a45);
   }
 }
 
@@ -67,8 +114,8 @@
 /* The Mac App Store build (data-store) has no see-through window: paint the
    sidebar. It also offers no Google sign-in (App Review guideline 4.8 wants
    Sign in with Apple next to it): email code, and Apple once it is set up. */
-[data-shell="mac"][data-store] body { background: #ecebf1; }
-@media (prefers-color-scheme: dark) { [data-shell="mac"][data-store] body { background: #2a2930; } }
+[data-shell="mac"][data-store] body { background: var(--c-ecebf1); }
+@media (prefers-color-scheme: dark) { [data-shell="mac"][data-store] body { background: var(--c-2a2930); } }
 [data-store] .auth-card .btn.google { display: none; }
 [data-store] .auth-card:not(:has(.btn.apple)) .or { display: none; }
 [data-shell="mac"] main { animation: none; }
@@ -126,7 +173,7 @@
 }
 [data-shell="mac"] .who-avatar {
   display: grid; place-items: center; width: 24px; height: 24px; flex: none; border-radius: 50%;
-  background: linear-gradient(160deg, #8f75ea, #4f37b0); color: #fff; font-size: 11px; font-weight: 600; text-transform: uppercase;
+  background: linear-gradient(160deg, var(--c-8f75ea), var(--l7)); color: var(--white); font-size: 11px; font-weight: 600; text-transform: uppercase;
 }
 [data-shell="mac"] .who-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 [data-shell="mac"] .who button.link { font-size: 12px; color: var(--muted); background-image: none; }
@@ -171,8 +218,8 @@
 [data-shell="mac"] .btn:active { transform: none; filter: brightness(.92); }
 [data-shell="mac"] .btn svg { width: 14px; height: 14px; }
 [data-shell="mac"] .btn.primary {
-  background: linear-gradient(to bottom, rgba(255, 255, 255, .16), rgba(255, 255, 255, 0)) var(--sel);
-  color: var(--sel-ink); box-shadow: 0 0 0 .5px rgba(0, 0, 0, .12), 0 .5px 1.5px rgba(0, 0, 0, .2), inset 0 .5px 0 rgba(255, 255, 255, .25);
+  background: linear-gradient(to bottom, var(--white-a16), var(--white-a0)) var(--sel);
+  color: var(--sel-ink); box-shadow: 0 0 0 .5px var(--black-a12), 0 .5px 1.5px var(--black-a20), inset 0 .5px 0 var(--white-a25);
 }
 [data-shell="mac"] .btn.primary::before { display: none; }
 [data-shell="mac"] .btn.primary:hover { color: var(--sel-ink); }
@@ -180,23 +227,23 @@
 [data-shell="mac"] .btn.small { height: 22px; padding: 0 8px; font-size: 12px; }
 [data-shell="mac"] .btn.ghost { background: transparent; box-shadow: none; color: var(--ink); }
 [data-shell="mac"] .btn.ghost:hover { background: var(--side-hover); }
-[data-shell="mac"] .btn.danger { color: #d70015; }
+[data-shell="mac"] .btn.danger { color: var(--c-d70015); }
 [data-shell="mac"] .btn.google, [data-shell="mac"] .btn.apple { height: 32px; font-size: 14px; font-weight: 500; border-radius: 8px; }
-[data-shell="mac"] .btn.apple { background: #1d1d1f; color: #fff; box-shadow: none; }
+[data-shell="mac"] .btn.apple { background: var(--c-1d1d1f); color: var(--white); box-shadow: none; }
 @media (prefers-color-scheme: dark) {
-  [data-shell="mac"] .btn.apple { background: #fff; color: #1d1d1f; }
-  [data-shell="mac"] .btn.danger { color: #ff6961; }
+  [data-shell="mac"] .btn.apple { background: var(--white); color: var(--c-1d1d1f); }
+  [data-shell="mac"] .btn.danger { color: var(--c-ff6961); }
 }
 [data-shell="mac"] .btn.is-busy::after { height: 4px; }
 
 [data-shell="mac"] input, [data-shell="mac"] select, [data-shell="mac"] textarea {
   font-family: var(--display); font-size: 13px; padding: 4px 8px; min-height: 24px; line-height: 1.4;
   border: 1px solid var(--field-edge); border-radius: 6px; background: var(--field); color: var(--ink);
-  box-shadow: inset 0 .5px 1px rgba(0, 0, 0, .06);
+  box-shadow: inset 0 .5px 1px var(--black-a6);
 }
 [data-shell="mac"] input:hover, [data-shell="mac"] select:hover, [data-shell="mac"] textarea:hover { border-color: var(--field-edge); }
 [data-shell="mac"] input:focus, [data-shell="mac"] select:focus, [data-shell="mac"] textarea:focus {
-  border-color: var(--accent); box-shadow: var(--ring);
+  box-shadow: var(--ring);
 }
 [data-shell="mac"] .field:focus-within input, [data-shell="mac"] .field:focus-within textarea { transform: none; }
 [data-shell="mac"] .field:focus-within > span { color: inherit; }
@@ -216,7 +263,7 @@
 [data-shell="mac"] button.link:focus-visible, [data-shell="mac"] a:focus-visible { border-radius: 4px; }
 
 /* ---- Listings: a full-window table, like Finder's list view ---- */
-[data-shell="mac"] body:has(.listings) { height: 100vh; overflow: hidden; }
+[data-shell="mac"] body:has(.listings) { height: 100vh; overflow: clip; }
 [data-shell="mac"] body:has(.listings) main {
   height: 100vh; min-height: 0; padding: var(--bar) 0 0; display: flex; flex-direction: column;
 }
@@ -229,7 +276,7 @@
 [data-shell="mac"] .actions { gap: 8px; flex-wrap: nowrap; }
 [data-shell="mac"] .search-box input {
   height: 26px; padding-inline-start: 28px; border: 0; border-radius: 7px; box-shadow: none;
-  background: rgba(118, 118, 128, .12);
+  background: var(--c-767680-a12);
 }
 [data-shell="mac"] .search-box input:focus { box-shadow: var(--ring); }
 [data-shell="mac"] .search-icon { width: 14px; height: 14px; inset-inline-start: 9px; }
@@ -238,7 +285,7 @@
 [data-shell="mac"] table.grid { font-size: 13px; min-width: 1400px; border-collapse: separate; border-spacing: 0; }
 [data-shell="mac"] .grid th, [data-shell="mac"] .grid td { border: 0; padding: 5px 10px; vertical-align: middle; }
 [data-shell="mac"] .grid thead th {
-  height: 28px; padding-block: 0; background: var(--bg);
+  top: 0; height: 28px; padding-block: 0; background: var(--bg);
   color: var(--muted); font-size: 12px; font-weight: 500;
   border-bottom: 1px solid var(--line); box-shadow: inset -1px 0 0 var(--line);
 }
@@ -253,7 +300,7 @@
 }
 [data-shell="mac"] .grid tbody tr:active td, [data-shell="mac"] .grid tbody tr:focus td,
 [data-shell="mac"] .grid tbody tr:active .num, [data-shell="mac"] .grid tbody tr:focus .num { color: inherit; }
-[data-shell="mac"] .grid tbody tr:active .pill, [data-shell="mac"] .grid tbody tr:focus .pill { background: rgba(255, 255, 255, .22); color: #fff; }
+[data-shell="mac"] .grid tbody tr:active .pill, [data-shell="mac"] .grid tbody tr:focus .pill { background: var(--white-a22); color: var(--white); }
 [data-shell="mac"] .grid .num { font-family: var(--display); font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; }
 [data-shell="mac"] .grid .strong { font-weight: 600; }
 [data-shell="mac"] .grid .date { font-size: 12px; line-height: 1.35; }
@@ -328,7 +375,7 @@
 
 @media print {
   [data-shell="mac"] .topbar-wrap, [data-shell="mac"] .mac-titlebar, [data-shell="mac"] .page-head, [data-shell="mac"] .toolbar { display: none !important; }
-  [data-shell="mac"] body, [data-shell="mac"] body:has(.listings) { height: auto; overflow: visible; background: #fff; }
+  [data-shell="mac"] body, [data-shell="mac"] body:has(.listings) { height: auto; overflow: visible; background: var(--white); }
   [data-shell="mac"] body:has(.listings) main, [data-shell="mac"] body:has(.topbar-wrap) main { margin: 0; padding: 0; height: auto; display: block; }
   [data-shell="mac"] .table-wrap { overflow: visible; }
 }
@@ -340,7 +387,7 @@
 [data-shell="mac"] .topbar { max-width: none; margin: 0; border-radius: 0; box-shadow: none; }
 [data-shell="mac"] .btn { border-radius: 999px; padding: 0 12px; }
 [data-shell="mac"] .btn.primary { transition: background-color .1s ease, filter .1s ease, box-shadow .3s ease; }
-[data-shell="mac"] .btn.primary:hover { box-shadow: 0 0 0 .5px rgba(0, 0, 0, .12), 0 4px 14px -4px var(--glow); }
+[data-shell="mac"] .btn.primary:hover { box-shadow: 0 0 0 .5px var(--black-a12), 0 4px 14px -4px var(--glow); }
 [data-shell="mac"] .btn.google, [data-shell="mac"] .btn.apple { border-radius: 999px; }
 [data-shell="mac"] input:not([type=checkbox]):not([type=radio]):not([type=color]), [data-shell="mac"] select { border-radius: 999px; }
 [data-shell="mac"] textarea { border-radius: 10px; }
