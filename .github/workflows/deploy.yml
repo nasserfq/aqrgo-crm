@@ -120,6 +120,13 @@ jobs:
       - uses: actions/checkout@v4
       - id: meta
         run: echo "image=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+      # sccache via the GitHub Actions cache. Pinned to the reviewed v0.1.1
+      # commit. It only installs sccache here and exports the cache
+      # credentials, which the Docker build receives as secrets below.
+      - uses: lockyer-labs/setup-build-caching@3a847ce6490f96158e387405f5a0ef551369aadf # v0.1.1
+        with:
+          rustc-wrapper: false
+          summary: false
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
         with:
@@ -135,6 +142,9 @@ jobs:
             ${{ steps.meta.outputs.image }}:${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+          secret-envs: |
+            ACTIONS_RUNTIME_TOKEN=ACTIONS_RUNTIME_TOKEN
+            ACTIONS_RESULTS_URL=ACTIONS_RESULTS_URL
 
   deploy:
     needs: build
