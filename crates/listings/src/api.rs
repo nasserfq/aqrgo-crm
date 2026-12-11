@@ -56,11 +56,14 @@ struct Row {
     status_label: &'static str,
     date_hijri: String,
     date_gregorian: String,
+    /// Whether the signed-in person may edit or delete it (agents: only their own rows).
+    can_edit: bool,
 }
 
-impl From<Listing> for Row {
-    fn from(l: Listing) -> Self {
+impl Row {
+    fn new(l: Listing, viewer: &CurrentUser) -> Self {
         Row {
+            can_edit: viewer.can_edit_row_of(l.added_by),
             number: l.number(),
             status_label: l.status().label_ar(),
             date_hijri: l.date_hijri(),
@@ -85,9 +88,9 @@ async fn list(
         q: q.q,
         status: q.status.as_deref().and_then(Status::parse),
     };
-    match s.list(user.id, &filter).await {
+    match s.list(user.office, &filter).await {
         Ok(rows) => {
-            let rows: Vec<Row> = rows.into_iter().map(Row::from).collect();
+            let rows: Vec<Row> = rows.into_iter().map(|l| Row::new(l, &user)).collect();
             Json(json!({ "listings": rows })).into_response()
         }
         Err(e) => failed(e),
@@ -99,8 +102,8 @@ async fn show(
     Extension(user): Extension<CurrentUser>,
     Path(id): Path<i64>,
 ) -> Response {
-    match s.get(user.id, id).await {
-        Ok(Some(l)) => Json(Row::from(l)).into_response(),
+    match s.get(user.office, id).await {
+        Ok(Some(l)) => Json(Row::new(l, &user)).into_response(),
         Ok(None) => not_found(),
         Err(e) => failed(e),
     }
@@ -143,8 +146,8 @@ async fn create(
         Ok(i) => i,
         Err(m) => return error(StatusCode::UNPROCESSABLE_ENTITY, m),
     };
-    match s.create(user.id, input, Source::Web).await {
-        Ok(l) => (StatusCode::CREATED, Json(Row::from(l))).into_response(),
+    match s.create(&user, input, Source::Web).await {
+        Ok(l) => (StatusCode::CREATED, Json(Row::new(l, &user))).into_response(),
         Err(e) => failed(e),
     }
 }
@@ -159,8 +162,8 @@ async fn update(
         Ok(i) => i,
         Err(m) => return error(StatusCode::UNPROCESSABLE_ENTITY, m),
     };
-    match s.update(user.id, id, input).await {
-        Ok(Some(l)) => Json(Row::from(l)).into_response(),
+    match s.update(&user, id, input).await {
+        Ok(Some(l)) => Json(Row::new(l, &user)).into_response(),
         Ok(None) => not_found(),
         Err(e) => failed(e),
     }
@@ -171,7 +174,7 @@ async fn remove(
     Extension(user): Extension<CurrentUser>,
     Path(id): Path<i64>,
 ) -> Response {
-    match s.delete(user.id, id).await {
+    match s.delete(&user, id).await {
         Ok(true) => StatusCode::NO_CONTENT.into_response(),
         Ok(false) => not_found(),
         Err(e) => failed(e),

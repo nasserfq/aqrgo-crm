@@ -89,7 +89,11 @@ async fn a_lead_from_telegram_notifies_every_phone_of_its_owner() {
 
     let row = w
         .listings
-        .create(1, lead("أرض للبيع", "حي الملقا"), Source::Telegram)
+        .create(
+            &common::CurrentUser::solo(1, "u@x.sa", "u"),
+            lead("أرض للبيع", "حي الملقا"),
+            Source::Telegram,
+        )
         .await
         .unwrap();
     while w.worker.run_one().await.unwrap() {}
@@ -108,7 +112,11 @@ async fn rows_added_by_hand_do_not_notify() {
     let w = world().await;
     w.push.register_device(1, PHONE, "ios").await.unwrap();
     w.listings
-        .create(1, lead("أرض للبيع", "حي الملقا"), Source::Web)
+        .create(
+            &common::CurrentUser::solo(1, "u@x.sa", "u"),
+            lead("أرض للبيع", "حي الملقا"),
+            Source::Web,
+        )
         .await
         .unwrap();
     while w.worker.run_one().await.unwrap() {}
@@ -119,7 +127,11 @@ async fn rows_added_by_hand_do_not_notify() {
 async fn no_phones_means_nothing_to_send() {
     let w = world().await;
     w.listings
-        .create(1, lead("أرض للبيع", ""), Source::Telegram)
+        .create(
+            &common::CurrentUser::solo(1, "u@x.sa", "u"),
+            lead("أرض للبيع", ""),
+            Source::Telegram,
+        )
         .await
         .unwrap();
     while w.worker.run_one().await.unwrap() {}
@@ -157,7 +169,11 @@ async fn phones_that_uninstalled_the_app_are_forgotten() {
     w.outbox.dead.lock().unwrap().push(TABLET.into());
 
     w.listings
-        .create(1, lead("فيلا للبيع", "حي حطين"), Source::Telegram)
+        .create(
+            &common::CurrentUser::solo(1, "u@x.sa", "u"),
+            lead("فيلا للبيع", "حي حطين"),
+            Source::Telegram,
+        )
         .await
         .unwrap();
     while w.worker.run_one().await.unwrap() {}
