@@ -4,7 +4,8 @@
   <nav>
     <span class="nav-section" aria-hidden="true">المكتب</span>
     <a href="/" {% if nav == common::ui::Nav::Listings %}class="active" aria-current="page"{% endif %}><svg class="nav-ico" viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="12" rx="2.5"/><path d="M3 8.5h14M8 8.5V16"/></svg>العروض</a>
-    <a href="/site" {% if nav == common::ui::Nav::Site %}class="active" aria-current="page"{% endif %}><svg class="nav-ico" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M3 10h14M10 3c2 2.2 2.8 4.5 2.8 7s-.8 4.8-2.8 7c-2-2.2-2.8-4.5-2.8-7S8 5.2 10 3z"/></svg>موقعي</a>
+    {% if user.is_owner() %}<a href="/site" {% if nav == common::ui::Nav::Site %}class="active" aria-current="page"{% endif %}><svg class="nav-ico" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M3 10h14M10 3c2 2.2 2.8 4.5 2.8 7s-.8 4.8-2.8 7c-2-2.2-2.8-4.5-2.8-7S8 5.2 10 3z"/></svg>موقعي</a>{% endif %}
+    <a href="/team" {% if nav == common::ui::Nav::Team %}class="active" aria-current="page"{% endif %}><svg class="nav-ico" viewBox="0 0 20 20" aria-hidden="true"><circle cx="7.5" cy="7.5" r="2.6"/><circle cx="13.5" cy="8.5" r="2.1"/><path d="M2.8 16c.7-2.6 2.5-4 4.7-4s4 1.4 4.7 4M12.6 12.4c2-.3 3.9.8 4.6 3.6"/></svg>الفريق</a>
     <a href="/account" {% if nav == common::ui::Nav::Account %}class="active" aria-current="page"{% endif %}><svg class="nav-ico" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="7.5" r="3"/><path d="M4.5 16.5c.8-2.9 3-4.5 5.5-4.5s4.7 1.6 5.5 4.5"/></svg>حسابي<span class="nav-long"> وتيليجرام</span></a>
   </nav>
   <div class="who">

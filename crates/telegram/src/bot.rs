@@ -85,6 +85,8 @@ pub struct Bot {
     store: Store,
     auth: AuthService,
     listings: ListingsService,
+    /// Puts each person in their office; without it everyone works alone.
+    teams: Option<teams::TeamsService>,
     extractor: Option<Arc<dyn LeadExtractor>>,
     chat_locks: ChatLocks,
 }
@@ -258,9 +260,31 @@ impl Bot {
             store: Store::new(pool),
             auth,
             listings,
+            teams: None,
             extractor,
             chat_locks: Arc::new(Mutex::new(HashMap::new())),
         }
+    }
+
+    /// Leads go into the office each person works in (see the `teams` module).
+    pub fn with_teams(mut self, teams: teams::TeamsService) -> Self {
+        self.teams = Some(teams);
+        self
+    }
+
+    /// The person behind a linked chat, placed in their office.
+    async fn linked_user(
+        &self,
+        channel: Channel,
+        from: i64,
+    ) -> Result<Option<common::CurrentUser>, BotError> {
+        let Some(user) = self.auth.user_for(channel, from).await? else {
+            return Ok(None);
+        };
+        Ok(Some(match &self.teams {
+            Some(t) => t.place(user).await?,
+            None => user,
+        }))
     }
 
     pub async fn cleanup(&self) -> Result<(), sqlx::Error> {
@@ -355,7 +379,7 @@ impl Bot {
             };
         }
 
-        let Some(user) = self.auth.user_for(channel, from).await? else {
+        let Some(user) = self.linked_user(channel, from).await? else {
             let msg = format!(
                 "مرحباً 👋 هذا بوت AQRGO CRM.\nلاستخدامه اربط حسابك أولاً: افتح الموقع ← حسابي ← {}.",
                 link_label(channel)
@@ -525,7 +549,7 @@ impl Bot {
     }
 
     async fn last(&self, out: &dyn Outbox, chat: i64, user: &CurrentUser) -> Result<(), BotError> {
-        let rows = self.listings.recent(user.id, 5).await?;
+        let rows = self.listings.recent(user.office, 5).await?;
         let text = if rows.is_empty() {
             "لا توجد عروض بعد.".to_string()
         } else {
@@ -547,7 +571,7 @@ impl Bot {
         message_id: i32,
         data: &str,
     ) -> Result<(), BotError> {
-        let Some(user) = self.auth.user_for(out.channel(), from).await? else {
+        let Some(user) = self.linked_user(out.channel(), from).await? else {
             return Ok(());
         };
         let mut parts = data.splitn(3, ':');
@@ -574,7 +598,7 @@ impl Bot {
                 };
                 match ListingsService::create_tx(
                     &mut tx,
-                    user.id,
+                    &user,
                     draft.clone(),
                     source(out.channel()),
                 )
@@ -583,7 +607,7 @@ impl Bot {
                     Ok(l) => {
                         tx.commit().await?;
                         self.listings
-                            .notify_created(user.id, &l, source(out.channel()))
+                            .notify_created(&l, source(out.channel()))
                             .await;
                         edit(
                             format!(

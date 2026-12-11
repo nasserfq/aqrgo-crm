@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}الفريق{% endblock %}
+{% block nav %}{% include "nav.html" %}{% endblock %}
+{% block content %}
+<section class="card narrow team">
+  {% if let Some(m) = flash %}<p class="ok" role="status">{{ m }}</p>{% endif %}
+  {% if let Some(err) = error %}<p class="error" role="alert">{{ err }}</p>{% endif %}
+  {% if user.is_owner() %}
+  <h1>فريق مكتبك</h1>
+  <p class="muted">الوسطاء في فريقك يرون جدول عروض المكتب ويضيفون إليه من الموقع والتطبيق وتيليجرام وواتساب. كل وسيط يعدّل عروضه فقط، وأنت تعدّل كل العروض وتدير موقع المكتب.</p>
+
+  <ul class="team-list">
+    <li class="team-row">
+      <span class="avatar" aria-hidden="true">{{ user.name.chars().next().unwrap_or('A') }}</span>
+      <div class="team-who"><b>{{ user.name }}</b><span class="muted" dir="ltr">{{ user.email }}</span></div>
+      <span class="role-tag owner">مالك المكتب</span>
+    </li>
+    {% for m in members %}
+    <li class="team-row">
+      <span class="avatar" aria-hidden="true">{{ m.name.chars().next().unwrap_or('و') }}</span>
+      <div class="team-who"><b>{{ m.name }}</b><span class="muted" dir="ltr">{{ m.email }}</span></div>
+      <span class="role-tag">وسيط</span>
+      <form method="post" action="/team/members/{{ m.user_id }}/remove" onsubmit="return confirm('إزالة {{ m.name }} من الفريق؟ تبقى عروضه التي أضافها في جدول المكتب.')">
+        <button class="btn ghost small" type="submit">إزالة</button>
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
+
+  <h2>دعوة وسيط</h2>
+  <form method="post" action="/team/invite" class="invite-form">
+    <label class="field"><span>بريد الوسيط</span>
+      <input type="email" name="email" dir="ltr" required autocomplete="off" placeholder="name@example.com">
+    </label>
+    <button class="btn primary" type="submit">إرسال الدعوة</button>
+  </form>
+  <p class="muted">يصله بريد فيه رابط صالح {{ invite_days }} أيام. يسجّل الدخول بنفس البريد أو بحساب Google أو Apple ثم يقبل الدعوة.</p>
+
+  {% if !invites.is_empty() %}
+  <h2>دعوات بانتظار القبول</h2>
+  <ul class="team-list">
+    {% for i in invites %}
+    <li class="team-row">
+      <div class="team-who"><b dir="ltr">{{ i.email }}</b><span class="muted">تنتهي {{ self.expires(i) }}</span></div>
+      <form method="post" action="/team/invites/{{ i.id }}/cancel">
+        <button class="btn ghost small" type="submit">إلغاء الدعوة</button>
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  {% else %}
+  <h1>{{ office_name }}</h1>
+  <p>أنت وسيط في هذا المكتب. ترى جدول عروضه وتضيف إليه، وتعدّل العروض التي أضفتها أنت. مالك المكتب يدير الفريق وموقع المكتب.</p>
+  <form method="post" action="/team/leave" class="danger-zone" onsubmit="return confirm('مغادرة المكتب؟ تبقى العروض التي أضفتها في جدول المكتب، وتعود إلى جدولك الخاص.')">
+    <div><b>مغادرة المكتب</b><p class="hint">تبقى عروضك التي أضفتها في جدول المكتب، وتعود إلى جدولك الخاص.</p></div>
+    <button class="btn danger" type="submit">مغادرة</button>
+  </form>
+  {% endif %}
+</section>
+{% endblock %}

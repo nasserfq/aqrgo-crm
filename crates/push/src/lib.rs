@@ -202,10 +202,11 @@ impl PushService {
     }
 }
 
-/// New rows that arrive by message (not typed in by the user) notify their phones.
+/// New rows that arrive by message (not typed in by the person) notify the
+/// phones of whoever sent them.
 #[async_trait::async_trait]
 impl ListingListener for PushService {
-    async fn created(&self, owner: i64, listing: &Listing, source: Source) -> Result<(), String> {
+    async fn created(&self, listing: &Listing, source: Source) -> Result<(), String> {
         let title = match source {
             Source::Web => return Ok(()),
             Source::Telegram => "عرض جديد من تيليجرام",
@@ -221,9 +222,14 @@ impl ListingListener for PushService {
         } else {
             body
         };
-        self.notify(owner, title, &body, json!({ "listing_id": listing.id }))
-            .await
-            .map_err(|e| e.to_string())
+        self.notify(
+            listing.added_by,
+            title,
+            &body,
+            json!({ "listing_id": listing.id }),
+        )
+        .await
+        .map_err(|e| e.to_string())
     }
 }
 
