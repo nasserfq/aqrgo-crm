@@ -31,7 +31,8 @@ fn owner() -> CurrentUser {
     CurrentUser::solo(1, "owner@x.sa", "أبو فهد")
 }
 fn agent(id: i64) -> CurrentUser {
-    CurrentUser::solo(id, format!("a{id}@x.sa"), format!("وسيط {id}")).in_office(1)
+    CurrentUser::solo(id, format!("a{id}@x.sa"), format!("وسيط {id}"))
+        .in_office(1, common::OfficeRole::Agent)
 }
 
 #[tokio::test]
@@ -181,4 +182,50 @@ async fn rows_saved_before_offices_count_as_added_by_their_owner() {
         .await
         .unwrap();
     assert_eq!(added_by, 7);
+}
+
+#[tokio::test]
+async fn postgres_itself_hides_other_offices_rows_even_without_a_filter() {
+    let pool = testkit::fresh_pool().await;
+    common::db::migrate_module(&pool, listings::SCHEMA, &listings::MIGRATOR)
+        .await
+        .unwrap();
+    let svc = ListingsService::new(pool.clone());
+    svc.create(&owner(), land("الملقا"), Source::Web)
+        .await
+        .unwrap();
+    let other = CurrentUser::solo(9, "s@x.sa", "غريب");
+    svc.create(&other, land("حطين"), Source::Web).await.unwrap();
+
+    // A query that forgot its `WHERE office_id` still sees one office only.
+    let mut tx = pool.begin().await.unwrap();
+    listings::enter_office(&mut tx, 1).await.unwrap();
+    let seen: Vec<String> = sqlx::query_scalar("SELECT location FROM listings.listings")
+        .fetch_all(&mut *tx)
+        .await
+        .unwrap();
+    assert_eq!(seen, vec!["الملقا".to_string()]);
+    // Nor can it write into another office.
+    let wrote = sqlx::query(
+        "INSERT INTO listings.listings (office_id, added_by, ref_no, listed_on) VALUES (9, 1, 99, CURRENT_DATE)",
+    )
+    .execute(&mut *tx)
+    .await;
+    assert!(
+        wrote.is_err(),
+        "row-level security refuses another office's id"
+    );
+    drop(tx);
+
+    // Without an office set, nothing is visible at all.
+    let mut tx = pool.begin().await.unwrap();
+    sqlx::query("SET LOCAL ROLE aqrgo_tenant")
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    let n: i64 = sqlx::query_scalar("SELECT count(*) FROM listings.listings")
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+    assert_eq!(n, 0);
 }

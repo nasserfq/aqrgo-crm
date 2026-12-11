@@ -57,6 +57,7 @@ function row(id: number, extra: Record<string, string | number | boolean> = {}) 
 let requests: Req[] = [];
 let rows: ReturnType<typeof row>[] = [];
 let telegramLinked = false;
+let office = 1;
 
 function reply(status: number, body?: unknown) {
   return Promise.resolve({
@@ -72,6 +73,7 @@ beforeEach(() => {
   requests = [];
   rows = [row(1)];
   telegramLinked = false;
+  office = 1;
   global.fetch = jest.fn((url: string, init: RequestInit) => {
     const u = new URL(url);
     const req: Req = {
@@ -114,6 +116,23 @@ beforeEach(() => {
           ? [{ offer_type: 'أرض للبيع', location: 'حي الياسمين', plan_no: '3011', listed_on: null }]
           : [],
       });
+    }
+    if (req.path === '/api/v1/team') {
+      return reply(200, {
+        office_id: office,
+        office_name: office === 1 ? 'مكتب nasser' : 'مكتب النخبة',
+        role: office === 1 ? 'owner' : 'agent',
+        members: [],
+        offices: [
+          { id: 1, name: 'مكتب nasser', role: 'owner' },
+          { id: 9, name: 'مكتب النخبة', role: 'agent' },
+        ],
+      });
+    }
+    const sw = u.pathname.match(/^\/api\/v1\/offices\/(\d+)\/switch$/);
+    if (sw && req.method === 'POST') {
+      office = Number(sw[1]);
+      return reply(204);
     }
     if (req.path === '/api/v1/channels') {
       return reply(200, {
@@ -312,4 +331,16 @@ it("shows another agent's row read-only, and their name", async () => {
   expect(screen.getByText('أضافه سالم، ويعدّله هو أو مالك المكتب.')).toBeTruthy();
   expect(screen.queryByTestId('save')).toBeNull();
   expect(screen.queryByTestId('delete')).toBeNull();
+});
+
+it('switches to another office from the account screen', async () => {
+  secure.set('aqrgo.token', 'tok');
+  secure.set('aqrgo.user', JSON.stringify({ id: 1, email: 'n@x.com', name: 'nasser' }));
+
+  await renderRouter('./src/app', { initialUrl: '/account' });
+
+  expect(await screen.findByText('مكتب nasser')).toBeTruthy();
+  fireEvent.press(await screen.findByTestId('office-9'));
+  expect(await screen.findByText('مكتب النخبة')).toBeTruthy();
+  expect(requests.some((r) => r.path === '/api/v1/offices/9/switch' && r.method === 'POST')).toBe(true);
 });

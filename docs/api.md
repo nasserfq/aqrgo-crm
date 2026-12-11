@@ -76,13 +76,15 @@ the rows they added; the office owner edits all).
 
 ## Teams (offices)
 
-Every person works in one office: their own, or the one they joined as an
-agent. Listings, row numbers and the website belong to the office.
-Inviting, removing and leaving happen on the web (`/team`).
+A person belongs to one or more offices (their personal one, plus any they
+joined) and works in one at a time, chosen on the server; listings, row
+numbers and the website belong to that office. Inviting, removing and leaving
+happen on the web (`/team`).
 
 | Call | Answer |
 | --- | --- |
-| `GET /api/v1/team` | `{"office_id", "office_name", "role": "owner" \| "agent", "members": [{"user_id", "name", "email", "joined_at"}]}`. `members` lists the agents (not the owner); `office_name` is empty in one's own office. |
+| `GET /api/v1/team` | `{"office_id", "office_name", "role": "owner" \| "agent", "members": [{"user_id", "name", "email", "role", "joined_at"}], "offices": [{"id", "name", "role"}]}`. `offices` are all the person's offices, for a switcher. |
+| `POST /api/v1/offices/{id}/switch` | `204`: works in that office from now on (all devices and the bots). `403` unless the person belongs to it. |
 Invalid input (no offer type, location or plan number; a bad date or status)
 answers `422` with the Arabic message to show.
 

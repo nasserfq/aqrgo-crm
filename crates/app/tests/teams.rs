@@ -378,3 +378,213 @@ async fn an_agent_who_leaves_keeps_their_own_table_and_the_office_keeps_their_ro
         .json();
     assert_eq!(office_rows["listings"][0]["location"], "للمكتب");
 }
+
+// ---------- isolation: every way into another office's rows is refused ----------
+
+/// Two unrelated offices with one row each. Returns (a, b, b's row id).
+async fn two_offices(w: &World) -> (String, String, Value) {
+    let a = sign_in(w, "a@one.sa").await;
+    let b = sign_in(w, "b@two.sa").await;
+    api(
+        &w.app,
+        Method::POST,
+        "/api/v1/listings",
+        &a,
+        Some(json!({ "location": "سر المكتب الأول" })),
+    )
+    .await;
+    let row = api(
+        &w.app,
+        Method::POST,
+        "/api/v1/listings",
+        &b,
+        Some(json!({ "location": "سر المكتب الثاني" })),
+    )
+    .await
+    .json();
+    (a, b, row["id"].clone())
+}
+
+#[tokio::test]
+async fn the_app_api_never_reaches_another_offices_rows() {
+    let w = world().await;
+    let (a, b, theirs) = two_offices(&w).await;
+    let uri = format!("/api/v1/listings/{theirs}");
+
+    let list = api(&w.app, Method::GET, "/api/v1/listings", &a, None).await;
+    assert!(!list.text.contains("المكتب الثاني"));
+    let list = api(
+        &w.app,
+        Method::GET,
+        "/api/v1/listings?q=%D8%A7%D9%84%D8%AB%D8%A7%D9%86%D9%8A",
+        &a,
+        None,
+    )
+    .await;
+    assert!(!list.text.contains("المكتب الثاني"), "not by search either");
+    assert_eq!(
+        api(&w.app, Method::GET, &uri, &a, None).await.status,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        api(
+            &w.app,
+            Method::PUT,
+            &uri,
+            &a,
+            Some(json!({ "location": "x" }))
+        )
+        .await
+        .status,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        api(&w.app, Method::DELETE, &uri, &a, None).await.status,
+        StatusCode::NOT_FOUND
+    );
+
+    // Choosing the other office is checked against memberships, not trusted.
+    let b_office = api(&w.app, Method::GET, "/api/v1/me", &b, None)
+        .await
+        .json()["office"]
+        .clone();
+    let r = api(
+        &w.app,
+        Method::POST,
+        &format!("/api/v1/offices/{b_office}/switch"),
+        &a,
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+    let team = api(&w.app, Method::GET, "/api/v1/team", &a, None).await;
+    assert!(!team.text.contains("b@two.sa"));
+
+    let still = api(&w.app, Method::GET, &uri, &b, None).await.json();
+    assert_eq!(still["location"], "سر المكتب الثاني");
+}
+
+#[tokio::test]
+async fn the_web_pages_never_reach_another_offices_rows() {
+    let w = world().await;
+    let (a, b, theirs) = two_offices(&w).await;
+    let a_cookie = format!("aqrgo_session={a}");
+
+    for page in ["/", "/rows", "/export.csv"] {
+        let r = web(&w.app, Method::GET, page, &a_cookie, None).await;
+        assert!(
+            r.text.contains("المكتب الأول"),
+            "{page} shows the office's own rows"
+        );
+        assert!(
+            !r.text.contains("المكتب الثاني"),
+            "{page} leaks another office"
+        );
+    }
+    let r = web(
+        &w.app,
+        Method::GET,
+        &format!("/listings/{theirs}"),
+        &a_cookie,
+        None,
+    )
+    .await;
+    assert!(!r.text.contains("المكتب الثاني"));
+    web(
+        &w.app,
+        Method::POST,
+        &format!("/listings/{theirs}"),
+        &a_cookie,
+        Some("location=x"),
+    )
+    .await;
+    web(
+        &w.app,
+        Method::POST,
+        &format!("/listings/{theirs}/delete"),
+        &a_cookie,
+        Some(""),
+    )
+    .await;
+
+    let b_me = api(&w.app, Method::GET, "/api/v1/me", &b, None)
+        .await
+        .json();
+    let r = web(
+        &w.app,
+        Method::POST,
+        "/team/switch",
+        &a_cookie,
+        Some(&format!("office={}", b_me["office"])),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+    web(
+        &w.app,
+        Method::POST,
+        &format!("/team/members/{}/remove", b_me["id"]),
+        &a_cookie,
+        Some(""),
+    )
+    .await;
+
+    let still = api(
+        &w.app,
+        Method::GET,
+        &format!("/api/v1/listings/{theirs}"),
+        &b,
+        None,
+    )
+    .await
+    .json();
+    assert_eq!(
+        still["location"], "سر المكتب الثاني",
+        "untouched by the other office"
+    );
+    let team = api(&w.app, Method::GET, "/api/v1/team", &b, None)
+        .await
+        .json();
+    assert_eq!(team["members"].as_array().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn someone_in_two_offices_sees_only_the_one_they_work_in() {
+    let w = world().await;
+    let (owner, agent) = office(&w).await; // the agent now works in the owner's office
+    api(
+        &w.app,
+        Method::POST,
+        "/api/v1/listings",
+        &agent,
+        Some(json!({ "location": "للمكتب" })),
+    )
+    .await;
+
+    let me = api(&w.app, Method::GET, "/api/v1/team", &agent, None)
+        .await
+        .json();
+    let offices = me["offices"].as_array().unwrap();
+    assert_eq!(offices.len(), 2);
+    let personal = offices.iter().find(|o| o["role"] == "owner").unwrap()["id"].clone();
+
+    let r = api(
+        &w.app,
+        Method::POST,
+        &format!("/api/v1/offices/{personal}/switch"),
+        &agent,
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT);
+    let rows = api(&w.app, Method::GET, "/api/v1/listings", &agent, None)
+        .await
+        .json();
+    assert!(
+        rows["listings"].as_array().unwrap().is_empty(),
+        "the office's rows stay in the office"
+    );
+    let rows = api(&w.app, Method::GET, "/api/v1/listings", &owner, None)
+        .await
+        .json();
+    assert_eq!(rows["listings"][0]["location"], "للمكتب");
+}

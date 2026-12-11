@@ -4,9 +4,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, AppState, Linking, Platform, ScrollView, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
+import { useQueryClient } from '@tanstack/react-query';
 
 import { Button, Note, T } from '../components/ui';
-import { ApiError, type ChannelName, type Channels } from '../lib/api';
+import { ApiError, type ChannelName, type Channels, type Team } from '../lib/api';
 import { API_URL, useSession } from '../lib/session';
 import { appleAvailable, linkApple } from '../lib/social';
 import { fonts, useColors } from '../lib/theme';
@@ -17,6 +18,8 @@ export default function Account() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [channels, setChannels] = useState<Channels | null>(null);
+  const [team, setTeam] = useState<Team | null>(null);
+  const qc = useQueryClient();
   const [apple, setApple] = useState(false);
   const [appleLinked, setAppleLinked] = useState(false);
   // Apple's "Hide My Email" address: an account of its own, with nothing to link to.
@@ -37,7 +40,19 @@ export default function Account() {
 
   const refresh = useCallback(() => {
     api.channels().then(setChannels, () => setChannels(null));
+    api.team().then(setTeam, () => setTeam(null));
   }, [api]);
+
+  const switchOffice = async (id: number) => {
+    setError(null);
+    try {
+      await api.switchOffice(id);
+      await qc.invalidateQueries({ queryKey: ['listings'] });
+      refresh();
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'حدث خطأ، حاول مرة أخرى');
+    }
+  };
 
   // Linking finishes in Telegram or WhatsApp, so check again on coming back.
   useFocusEffect(
@@ -98,6 +113,25 @@ export default function Account() {
         </T>
       </View>
       {error ? <Note>{error}</Note> : null}
+      {team ? (
+        <View style={{ gap: 8 }}>
+          <T style={{ fontFamily: fonts.bold }}>{team.office_name}</T>
+          <T style={{ color: c.muted, fontSize: 14 }}>
+            {team.role === 'owner' ? 'أنت مالك المكتب. تدعو الوسطاء من صفحة الفريق في الموقع.' : 'أنت وسيط في هذا المكتب، وتعدّل العروض التي أضفتها.'}
+          </T>
+          {team.offices
+            .filter((o) => o.id !== team.office_id)
+            .map((o) => (
+              <Button
+                key={o.id}
+                testID={`office-${o.id}`}
+                kind="outline"
+                label={`انتقل إلى ${o.name}`}
+                onPress={() => void switchOffice(o.id)}
+              />
+            ))}
+        </View>
+      ) : null}
       {CHANNELS.filter(({ key }) => channels?.[key].available).map(({ key, name, hint }) =>
         channels?.[key].linked ? (
           <View key={key} style={{ gap: 8 }}>

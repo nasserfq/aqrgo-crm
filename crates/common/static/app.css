@@ -968,3 +968,5 @@ td.status .by { display: block; margin-top: 4px; font-size: .75rem; color: var(-
 .invite-form { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; }
 .invite-form .field { flex: 1; min-width: 220px; }
 .btn.small { padding: 6px 12px; font-size: .85rem; }
+.who-name .who-office { display: block; font-size: .75rem; color: var(--muted); text-decoration: none; }
+.who-name .who-office:hover { text-decoration: underline; }

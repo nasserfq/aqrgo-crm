@@ -12,6 +12,15 @@ export type User = {
   role?: 'owner' | 'agent';
 };
 
+export type OfficeRole = 'owner' | 'agent';
+export type Team = {
+  office_id: number;
+  office_name: string;
+  role: OfficeRole;
+  members: { user_id: number; name: string; email: string; role: OfficeRole }[];
+  offices: { id: number; name: string; role: OfficeRole }[];
+};
+
 export type ChannelName = 'telegram' | 'whatsapp';
 export type Channels = Record<ChannelName, { available: boolean; linked: boolean }>;
 
@@ -207,6 +216,11 @@ export function createApi(opts: Options) {
       ),
     /** Deletes the account and everything in it. */
     deleteAccount: () => request<void>('DELETE', '/api/v1/me'),
+
+    /** The office this person works in now, its people, and their other offices. */
+    team: () => request<Team>('GET', '/api/v1/team'),
+    /** Works in another of their offices (the server checks the membership). */
+    switchOffice: (id: number) => request<void>('POST', `/api/v1/offices/${id}/switch`),
 
     /** Which chat bots the server runs, and which this account has linked. */
     channels: () => request<Channels>('GET', '/api/v1/channels'),

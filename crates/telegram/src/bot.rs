@@ -611,9 +611,14 @@ impl Bot {
                             .await;
                         edit(
                             format!(
-                                "✅ تم الحفظ — رقم {}\nفي حساب: {}\n\n{}",
+                                "✅ تم الحفظ — رقم {}\nفي حساب: {}{}\n\n{}",
                                 l.number(),
                                 html_escape(&user.email),
+                                if user.office_name.is_empty() {
+                                    String::new()
+                                } else {
+                                    format!("\nفي: {}", html_escape(&user.office_name))
+                                },
                                 preview_text(&draft).replacen("📝 <b>مسودة عرض</b>\n", "", 1)
                             ),
                             Buttons::None,

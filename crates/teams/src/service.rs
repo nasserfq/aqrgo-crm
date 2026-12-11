@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use askama::Template;
 use chrono::{DateTime, Utc};
-use common::CurrentUser;
+use common::{CurrentUser, OfficeRole};
 use rand::RngCore;
 use sha2::{Digest, Sha256};
 use sqlx::PgPool;
@@ -22,6 +22,10 @@ pub enum TeamsError {
     SelfInvite,
     #[error("too many pending invites")]
     TooManyInvites,
+    #[error("not a member of that office")]
+    NotMember,
+    #[error("an owner can't leave their own office")]
+    OwnerCannotLeave,
     #[error("sending the invite failed: {0}")]
     Send(String),
     #[error(transparent)]
@@ -35,6 +39,8 @@ impl TeamsError {
             TeamsError::NotOwner => "هذا لمالك المكتب فقط".into(),
             TeamsError::InvalidEmail => "اكتب بريداً إلكترونياً صحيحاً".into(),
             TeamsError::SelfInvite => "هذا بريدك أنت، اكتب بريد الوسيط".into(),
+            TeamsError::NotMember => "لست عضواً في هذا المكتب".into(),
+            TeamsError::OwnerCannotLeave => "لا يغادر المالك مكتبه".into(),
             TeamsError::TooManyInvites => {
                 format!("لديك {MAX_PENDING_INVITES} دعوة بانتظار القبول، ألغِ بعضها أولاً")
             }
@@ -48,12 +54,8 @@ impl TeamsError {
 pub enum JoinError {
     #[error("the invite is unknown, used or expired")]
     InvalidInvite,
-    #[error("already an agent in another office")]
-    AlreadyInAnOffice,
-    #[error("their own office has agents")]
-    OwnOfficeHasAgents,
-    #[error("the invite is to their own office")]
-    OwnOffice,
+    #[error("already a member of that office")]
+    AlreadyMember,
     #[error(transparent)]
     Db(#[from] sqlx::Error),
 }
@@ -64,13 +66,7 @@ impl JoinError {
             JoinError::InvalidInvite => {
                 "رابط الدعوة غير صالح أو انتهت مدته. اطلب دعوة جديدة من مالك المكتب."
             }
-            JoinError::AlreadyInAnOffice => {
-                "أنت وسيط في مكتب آخر. غادره أولاً من صفحة الفريق ثم افتح الدعوة مرة أخرى."
-            }
-            JoinError::OwnOfficeHasAgents => {
-                "في مكتبك وسطاء. أزلهم أولاً من صفحة الفريق ثم افتح الدعوة مرة أخرى."
-            }
-            JoinError::OwnOffice => "هذه دعوة إلى مكتبك أنت.",
+            JoinError::AlreadyMember => "أنت عضو في هذا المكتب بالفعل. اختره من قائمة المكاتب.",
             JoinError::Db(_) => "حدث خطأ، حاول مرة أخرى",
         }
     }
@@ -133,13 +129,30 @@ pub fn invite_email(to: &str, office_name: &str, token: &str, public_url: &str) 
     }
 }
 
-/// An agent in an office.
-#[derive(Clone, Debug, sqlx::FromRow, serde::Serialize)]
+fn role_of(s: &str) -> OfficeRole {
+    if s == "owner" {
+        OfficeRole::Owner
+    } else {
+        OfficeRole::Agent
+    }
+}
+
+/// Someone in an office, with their role there.
+#[derive(Clone, Debug, serde::Serialize)]
 pub struct Member {
     pub user_id: i64,
     pub name: String,
     pub email: String,
+    pub role: OfficeRole,
     pub joined_at: DateTime<Utc>,
+}
+
+/// An office a person belongs to, for the switcher.
+#[derive(Clone, Debug, serde::Serialize)]
+pub struct OfficeChoice {
+    pub id: i64,
+    pub name: String,
+    pub role: OfficeRole,
 }
 
 /// An invite waiting to be accepted, as the owner sees it.
@@ -198,58 +211,153 @@ impl std::fmt::Debug for TeamsService {
     }
 }
 
+/// Per-office key for advisory locks.
+fn lock_key(office: i64) -> i32 {
+    i32::try_from(office % i64::from(i32::MAX)).unwrap_or_default()
+}
+
 impl TeamsService {
     pub fn new(pool: PgPool, sender: Arc<dyn InviteSender>) -> Self {
         Self { pool, sender }
     }
 
-    /// The office `user`'s id works in: the office they joined, or their own.
-    pub async fn office_of(&self, user_id: i64) -> Result<i64, sqlx::Error> {
-        let office: Option<i64> =
-            sqlx::query_scalar("SELECT office_id FROM teams.members WHERE user_id = $1")
-                .bind(user_id)
-                .fetch_optional(&self.pool)
-                .await?;
-        Ok(office.unwrap_or(user_id))
+    /// Makes sure `user` has their personal office (id = their user id).
+    async fn ensure_personal_office(&self, user: &CurrentUser) -> Result<(), sqlx::Error> {
+        let mut tx = self.pool.begin().await?;
+        let created = sqlx::query(
+            "INSERT INTO teams.offices (id, name) VALUES ($1, $2) ON CONFLICT (id) DO NOTHING",
+        )
+        .bind(user.id)
+        .bind(format!("مكتب {}", user.name))
+        .execute(&mut *tx)
+        .await?;
+        if created.rows_affected() > 0 {
+            sqlx::query(
+                "INSERT INTO teams.memberships (user_id, office_id, role, name, email)
+                 VALUES ($1, $1, 'owner', $2, $3) ON CONFLICT DO NOTHING",
+            )
+            .bind(user.id)
+            .bind(&user.name)
+            .bind(&user.email)
+            .execute(&mut *tx)
+            .await?;
+        }
+        tx.commit().await
     }
 
-    /// `user` with their office and role filled in.
+    /// `user` placed in the office they work in now, with their role there.
+    /// The office comes from `current_office` and is checked against their
+    /// memberships; without a valid choice it is their personal office.
     pub async fn place(&self, user: CurrentUser) -> Result<CurrentUser, sqlx::Error> {
-        let office = self.office_of(user.id).await?;
-        Ok(user.in_office(office))
+        let row: Option<(i64, String, String)> = sqlx::query_as(
+            "SELECT office_id, role, o.name FROM (
+                 SELECT m.office_id, m.role, 0 AS pick
+                   FROM teams.memberships m
+                   JOIN teams.current_office c
+                     ON c.user_id = m.user_id AND c.office_id = m.office_id
+                  WHERE m.user_id = $1
+                 UNION ALL
+                 SELECT office_id, role, 1 FROM teams.memberships
+                  WHERE user_id = $1 AND office_id = $1
+             ) choices JOIN teams.offices o ON o.id = choices.office_id
+             ORDER BY pick LIMIT 1",
+        )
+        .bind(user.id)
+        .fetch_optional(&self.pool)
+        .await?;
+        match row {
+            Some((office, role, name)) => Ok(user
+                .in_office(office, role_of(&role))
+                .with_office_name(name)),
+            None => {
+                self.ensure_personal_office(&user).await?;
+                let id = user.id;
+                let name = format!("مكتب {}", user.name);
+                Ok(user.in_office(id, OfficeRole::Owner).with_office_name(name))
+            }
+        }
     }
 
-    /// The name of the office an agent works in ("" for one's own office).
-    pub async fn office_name(&self, user_id: i64) -> Result<String, sqlx::Error> {
+    /// Every office `user_id` belongs to, their personal one included.
+    pub async fn offices_of(&self, user_id: i64) -> Result<Vec<OfficeChoice>, sqlx::Error> {
+        let rows: Vec<(i64, String, String)> = sqlx::query_as(
+            "SELECT o.id, o.name, m.role FROM teams.memberships m
+               JOIN teams.offices o ON o.id = m.office_id
+              WHERE m.user_id = $1 ORDER BY o.id",
+        )
+        .bind(user_id)
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|(id, name, role)| OfficeChoice {
+                id,
+                name,
+                role: role_of(&role),
+            })
+            .collect())
+    }
+
+    /// The name of an office.
+    pub async fn office_name(&self, office: i64) -> Result<String, sqlx::Error> {
         let name: Option<String> =
-            sqlx::query_scalar("SELECT office_name FROM teams.members WHERE user_id = $1")
-                .bind(user_id)
+            sqlx::query_scalar("SELECT name FROM teams.offices WHERE id = $1")
+                .bind(office)
                 .fetch_optional(&self.pool)
                 .await?;
         Ok(name.unwrap_or_default())
     }
 
-    /// The agents in `office`, earliest first (the owner is not listed).
+    /// Makes `office` the one `user` works in, if they belong to it.
+    pub async fn switch(&self, user: &CurrentUser, office: i64) -> Result<(), TeamsError> {
+        let r = sqlx::query(
+            "INSERT INTO teams.current_office (user_id, office_id)
+             SELECT user_id, office_id FROM teams.memberships WHERE user_id = $1 AND office_id = $2
+             ON CONFLICT (user_id) DO UPDATE SET office_id = EXCLUDED.office_id",
+        )
+        .bind(user.id)
+        .bind(office)
+        .execute(&self.pool)
+        .await?;
+        if r.rows_affected() == 0 {
+            return Err(TeamsError::NotMember);
+        }
+        Ok(())
+    }
+
+    /// Everyone in `office`: the owner first, then agents by joining date.
     pub async fn members(&self, office: i64) -> Result<Vec<Member>, sqlx::Error> {
-        sqlx::query_as(
-            "SELECT user_id, name, email, joined_at FROM teams.members
-              WHERE office_id = $1 ORDER BY joined_at, user_id",
+        let rows: Vec<(i64, String, String, String, DateTime<Utc>)> = sqlx::query_as(
+            "SELECT user_id, name, email, role, joined_at FROM teams.memberships
+              WHERE office_id = $1 ORDER BY role = 'agent', joined_at, user_id",
         )
         .bind(office)
         .fetch_all(&self.pool)
-        .await
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|(user_id, name, email, role, joined_at)| Member {
+                user_id,
+                name,
+                email,
+                role: role_of(&role),
+                joined_at,
+            })
+            .collect())
     }
 
     /// Whether anyone works in `office` besides its owner.
     pub async fn has_agents(&self, office: i64) -> Result<bool, sqlx::Error> {
-        sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM teams.members WHERE office_id = $1)")
-            .bind(office)
-            .fetch_one(&self.pool)
-            .await
+        sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM teams.memberships WHERE office_id = $1 AND role = 'agent')",
+        )
+        .bind(office)
+        .fetch_one(&self.pool)
+        .await
     }
 
-    /// Emails an invite to join `owner`'s office. Inviting the same email
-    /// again replaces the earlier invite (and its link).
+    /// Emails an invite to join the office `owner` is working in. Inviting
+    /// the same email again replaces the earlier invite (and its link).
     pub async fn invite(&self, owner: &CurrentUser, raw_email: &str) -> Result<(), TeamsError> {
         if !owner.is_owner() {
             return Err(TeamsError::NotOwner);
@@ -258,12 +366,12 @@ impl TeamsService {
         if email == owner.email {
             return Err(TeamsError::SelfInvite);
         }
-        let office_name = format!("مكتب {}", owner.name);
+        let office_name = self.office_name(owner.office).await?;
         let token = new_token();
         let mut tx = self.pool.begin().await?;
         // One invite at a time per office, so the count check holds.
         sqlx::query("SELECT pg_advisory_xact_lock(hashtext('teams.invites'), $1::int)")
-            .bind(i32::try_from(owner.office % i64::from(i32::MAX)).unwrap_or_default())
+            .bind(lock_key(owner.office))
             .execute(&mut *tx)
             .await?;
         sqlx::query(
@@ -284,11 +392,10 @@ impl TeamsService {
             return Err(TeamsError::TooManyInvites);
         }
         sqlx::query(
-            "INSERT INTO teams.invites (office_id, office_name, email, token_hash, expires_at)
-             VALUES ($1, $2, $3, $4, now() + make_interval(days => $5))",
+            "INSERT INTO teams.invites (office_id, email, token_hash, expires_at)
+             VALUES ($1, $2, $3, now() + make_interval(days => $4))",
         )
         .bind(owner.office)
-        .bind(&office_name)
         .bind(&email)
         .bind(sha256_hex(&token))
         .bind(INVITE_DAYS)
@@ -314,7 +421,7 @@ impl TeamsService {
         .await
     }
 
-    /// Cancels one of `owner`'s invites; false if it isn't theirs.
+    /// Cancels one of the office's invites; false if it isn't the office's.
     pub async fn cancel_invite(&self, owner: &CurrentUser, id: i64) -> Result<bool, TeamsError> {
         if !owner.is_owner() {
             return Err(TeamsError::NotOwner);
@@ -332,118 +439,107 @@ impl TeamsService {
     /// The invite behind a link, if it can still be accepted.
     pub async fn invite_for(&self, token: &str) -> Result<Option<Invite>, sqlx::Error> {
         sqlx::query_as(
-            "SELECT office_id, office_name, email FROM teams.invites
-              WHERE token_hash = $1 AND accepted_at IS NULL AND expires_at > now()",
+            "SELECT i.office_id, o.name AS office_name, i.email
+               FROM teams.invites i JOIN teams.offices o ON o.id = i.office_id
+              WHERE i.token_hash = $1 AND i.accepted_at IS NULL AND i.expires_at > now()",
         )
         .bind(sha256_hex(token))
         .fetch_optional(&self.pool)
         .await
     }
 
-    /// `user` joins the office that invited them. Their own office and its
-    /// rows stay as they were and come back if they leave.
+    /// `user` joins the office that invited them as an agent and starts
+    /// working in it. Their other offices stay as they are.
     pub async fn accept(&self, user: &CurrentUser, token: &str) -> Result<(), JoinError> {
+        self.ensure_personal_office(user).await?;
         let mut tx = self.pool.begin().await?;
-        let invite: Option<(i64, i64, String)> = sqlx::query_as(
-            "SELECT id, office_id, office_name FROM teams.invites
+        let invite: Option<(i64, i64)> = sqlx::query_as(
+            "SELECT id, office_id FROM teams.invites
               WHERE token_hash = $1 AND accepted_at IS NULL AND expires_at > now()
               FOR UPDATE",
         )
         .bind(sha256_hex(token))
         .fetch_optional(&mut *tx)
         .await?;
-        let Some((invite_id, office, office_name)) = invite else {
+        let Some((invite_id, office)) = invite else {
             return Err(JoinError::InvalidInvite);
         };
-        if office == user.id {
-            return Err(JoinError::OwnOffice);
-        }
-        let in_office: bool =
-            sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM teams.members WHERE user_id = $1)")
-                .bind(user.id)
-                .fetch_one(&mut *tx)
-                .await?;
-        if in_office {
-            return Err(JoinError::AlreadyInAnOffice);
-        }
-        let has_agents: bool =
-            sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM teams.members WHERE office_id = $1)")
-                .bind(user.id)
-                .fetch_one(&mut *tx)
-                .await?;
-        if has_agents {
-            return Err(JoinError::OwnOfficeHasAgents);
-        }
-        // The office's owner may not itself be an agent somewhere else
-        // (offices don't nest); if they are, the link no longer works.
-        let owner_is_agent: bool =
-            sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM teams.members WHERE user_id = $1)")
-                .bind(office)
-                .fetch_one(&mut *tx)
-                .await?;
-        if owner_is_agent {
-            return Err(JoinError::InvalidInvite);
-        }
-        sqlx::query("UPDATE teams.invites SET accepted_at = now() WHERE id = $1")
-            .bind(invite_id)
-            .execute(&mut *tx)
-            .await?;
         let inserted = sqlx::query(
-            "INSERT INTO teams.members (user_id, office_id, office_name, name, email)
-             VALUES ($1, $2, $3, $4, $5) ON CONFLICT (user_id) DO NOTHING",
+            "INSERT INTO teams.memberships (user_id, office_id, role, name, email)
+             VALUES ($1, $2, 'agent', $3, $4) ON CONFLICT DO NOTHING",
         )
         .bind(user.id)
         .bind(office)
-        .bind(&office_name)
         .bind(&user.name)
         .bind(&user.email)
         .execute(&mut *tx)
         .await?;
         if inserted.rows_affected() == 0 {
-            return Err(JoinError::AlreadyInAnOffice);
+            return Err(JoinError::AlreadyMember);
         }
-        // Their own pending invites would let others join an office no one runs.
-        sqlx::query("DELETE FROM teams.invites WHERE office_id = $1 AND accepted_at IS NULL")
-            .bind(user.id)
+        sqlx::query("UPDATE teams.invites SET accepted_at = now() WHERE id = $1")
+            .bind(invite_id)
             .execute(&mut *tx)
             .await?;
+        sqlx::query(
+            "INSERT INTO teams.current_office (user_id, office_id) VALUES ($1, $2)
+             ON CONFLICT (user_id) DO UPDATE SET office_id = EXCLUDED.office_id",
+        )
+        .bind(user.id)
+        .bind(office)
+        .execute(&mut *tx)
+        .await?;
         tx.commit().await?;
         Ok(())
     }
 
-    /// An agent leaves the office they work in and goes back to their own.
-    pub async fn leave(&self, agent: &CurrentUser) -> Result<(), sqlx::Error> {
-        sqlx::query("DELETE FROM teams.members WHERE user_id = $1")
-            .bind(agent.id)
-            .execute(&self.pool)
-            .await?;
+    /// An agent leaves the office they are working in now.
+    pub async fn leave(&self, agent: &CurrentUser) -> Result<(), TeamsError> {
+        if agent.is_owner() {
+            return Err(TeamsError::OwnerCannotLeave);
+        }
+        sqlx::query(
+            "DELETE FROM teams.memberships WHERE user_id = $1 AND office_id = $2 AND role = 'agent'",
+        )
+        .bind(agent.id)
+        .bind(agent.office)
+        .execute(&self.pool)
+        .await?;
         Ok(())
     }
 
-    /// The owner removes an agent; false if they aren't in the owner's office.
+    /// The owner removes an agent from their office; false if they aren't one.
     pub async fn remove(&self, owner: &CurrentUser, agent_id: i64) -> Result<bool, TeamsError> {
         if !owner.is_owner() {
             return Err(TeamsError::NotOwner);
         }
-        let r = sqlx::query("DELETE FROM teams.members WHERE user_id = $1 AND office_id = $2")
-            .bind(agent_id)
-            .bind(owner.office)
-            .execute(&self.pool)
-            .await?;
+        let r = sqlx::query(
+            "DELETE FROM teams.memberships WHERE user_id = $1 AND office_id = $2 AND role = 'agent'",
+        )
+        .bind(agent_id)
+        .bind(owner.office)
+        .execute(&self.pool)
+        .await?;
         Ok(r.rows_affected() > 0)
     }
 
-    /// Forgets a person whose account is being deleted: their membership and
-    /// their office's invites. The caller makes sure their office has no agents.
+    /// Forgets a person whose account is being deleted: their memberships,
+    /// and their personal office with its invites. The caller makes sure
+    /// that office has no agents first.
     pub async fn forget_user_tx(
         conn: &mut sqlx::PgConnection,
         user_id: i64,
     ) -> Result<(), sqlx::Error> {
-        sqlx::query("DELETE FROM teams.members WHERE user_id = $1")
+        sqlx::query("DELETE FROM teams.current_office WHERE user_id = $1")
             .bind(user_id)
             .execute(&mut *conn)
             .await?;
-        sqlx::query("DELETE FROM teams.invites WHERE office_id = $1")
+        sqlx::query("DELETE FROM teams.memberships WHERE user_id = $1")
+            .bind(user_id)
+            .execute(&mut *conn)
+            .await?;
+        // Cascades to the office's memberships, invites and current choices.
+        sqlx::query("DELETE FROM teams.offices WHERE id = $1")
             .bind(user_id)
             .execute(&mut *conn)
             .await?;

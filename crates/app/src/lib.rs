@@ -46,6 +46,9 @@ pub struct Modules {
     /// Reads pasted leads for the app's "paste a lead" box (None without AWS).
     pub extractor: Option<Arc<dyn ai::LeadExtractor>>,
     extract_limiter: common::rate_limit::RateLimiter,
+    /// The same AI, shared by everyone in one office, so one busy office
+    /// can't use up the AI for the others.
+    office_extract_limiter: common::rate_limit::RateLimiter,
     pool: PgPool,
 }
 
@@ -100,6 +103,10 @@ impl Modules {
             extractor: None,
             extract_limiter: common::rate_limit::RateLimiter::new(
                 20,
+                std::time::Duration::from_secs(600),
+            ),
+            office_extract_limiter: common::rate_limit::RateLimiter::new(
+                60,
                 std::time::Duration::from_secs(600),
             ),
             pool,
@@ -235,7 +242,9 @@ async fn extract_listings(
             "القراءة الآلية غير متاحة الآن، عبّئ الخانات يدوياً",
         );
     };
-    if !m.extract_limiter.check(&user.id.to_string()) {
+    if !m.extract_limiter.check(&user.id.to_string())
+        || !m.office_extract_limiter.check(&user.office.to_string())
+    {
         return auth::api::error(StatusCode::TOO_MANY_REQUESTS, "طلبات كثيرة، حاول بعد قليل");
     }
     let read = tokio::time::timeout(
@@ -287,6 +296,25 @@ async fn security_headers(
     res
 }
 
+/// Tags errors with the office and person behind the request, so Sentry
+/// shows which offices a problem touches (ids only, no names or emails).
+async fn tag_office(
+    req: axum::extract::Request,
+    next: middleware::Next,
+) -> axum::response::Response {
+    if let Some(user) = req.extensions().get::<common::CurrentUser>() {
+        let (office, id) = (user.office.to_string(), user.id.to_string());
+        sentry::configure_scope(|scope| {
+            scope.set_tag("office_id", &office);
+            scope.set_user(Some(sentry::User {
+                id: Some(id),
+                ..Default::default()
+            }));
+        });
+    }
+    next.run(req).await
+}
+
 /// Prevents browsers and intermediate proxies from caching authenticated pages.
 async fn no_store(req: axum::extract::Request, next: middleware::Next) -> axum::response::Response {
     let mut res = next.run(req).await;
@@ -303,6 +331,7 @@ pub fn router(m: &Modules) -> Router {
         .merge(sites::web::settings_router(m.sites.clone()))
         .merge(teams::web::router(m.teams.clone()))
         .layer(middleware::from_fn(no_store))
+        .layer(middleware::from_fn(tag_office))
         // Runs after sign-in: puts the person in their office.
         .layer(middleware::from_fn_with_state(
             m.teams.clone(),
@@ -328,6 +357,7 @@ pub fn router(m: &Modules) -> Router {
                 )
                 .with_state(m.clone()),
         )
+        .layer(middleware::from_fn(tag_office))
         .layer(middleware::from_fn_with_state(
             m.teams.clone(),
             teams::web::place_in_office,

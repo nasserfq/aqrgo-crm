@@ -14,7 +14,9 @@ use axum_extra::extract::cookie::{Cookie, CookieJar, SameSite};
 use common::{ui::Nav, CurrentUser};
 use serde::Deserialize;
 
-use crate::{JoinError, Member, PendingInvite, TeamsService, INVITE_DAYS};
+use crate::{
+    JoinError, Member, OfficeChoice, PendingInvite, TeamsError, TeamsService, INVITE_DAYS,
+};
 
 /// Holds an invite link's token while the person signs in.
 const JOIN_COOKIE: &str = "aqrgo_join";
@@ -83,6 +85,7 @@ pub fn router(state: TeamsWeb) -> Router {
         .route("/team/invites/{id}/cancel", post(cancel_invite))
         .route("/team/members/{id}/remove", post(remove_member))
         .route("/team/leave", post(leave))
+        .route("/team/switch", post(switch))
         .route("/team/join", get(join_page).post(accept))
         .route("/team/join/decline", post(decline))
         .with_state(state)
@@ -108,7 +111,7 @@ fn oops(e: impl std::fmt::Display) -> Response {
 struct TeamPage {
     user: CurrentUser,
     nav: Nav,
-    office_name: String,
+    offices: Vec<OfficeChoice>,
     members: Vec<Member>,
     invites: Vec<PendingInvite>,
     invite_days: i32,
@@ -136,12 +139,12 @@ async fn render_team(
         } else {
             Vec::new()
         };
-        let office_name = s.service.office_name(user.id).await?;
-        Ok::<_, sqlx::Error>((members, invites, office_name))
+        let offices = s.service.offices_of(user.id).await?;
+        Ok::<_, sqlx::Error>((members, invites, offices))
     }
     .await;
     match loaded {
-        Ok((members, invites, office_name)) => {
+        Ok((members, invites, offices)) => {
             let status = if error.is_some() {
                 StatusCode::UNPROCESSABLE_ENTITY
             } else {
@@ -152,7 +155,7 @@ async fn render_team(
                 page(&TeamPage {
                     user,
                     nav: Nav::Team,
-                    office_name,
+                    offices,
                     members,
                     invites,
                     invite_days: INVITE_DAYS,
@@ -186,7 +189,7 @@ async fn invite(
             render_team(&s, user, Some(msg), None).await
         }
         Err(e) => {
-            if matches!(e, crate::TeamsError::Send(_) | crate::TeamsError::Db(_)) {
+            if matches!(e, TeamsError::Send(_) | TeamsError::Db(_)) {
                 tracing::error!(error = %e, "invite failed");
             }
             render_team(&s, user, None, Some(e.public_message())).await
@@ -200,7 +203,7 @@ async fn cancel_invite(
     Path(id): Path<i64>,
 ) -> Response {
     match s.service.cancel_invite(&user, id).await {
-        Ok(_) | Err(crate::TeamsError::NotOwner) => Redirect::to("/team").into_response(),
+        Ok(_) | Err(TeamsError::NotOwner) => Redirect::to("/team").into_response(),
         Err(e) => oops(e),
     }
 }
@@ -211,7 +214,7 @@ async fn remove_member(
     Path(id): Path<i64>,
 ) -> Response {
     match s.service.remove(&user, id).await {
-        Ok(_) | Err(crate::TeamsError::NotOwner) => Redirect::to("/team").into_response(),
+        Ok(_) | Err(TeamsError::NotOwner) => Redirect::to("/team").into_response(),
         Err(e) => oops(e),
     }
 }
@@ -219,6 +222,28 @@ async fn remove_member(
 async fn leave(State(s): State<TeamsWeb>, Extension(user): Extension<CurrentUser>) -> Response {
     match s.service.leave(&user).await {
         Ok(()) => Redirect::to("/").into_response(),
+        Err(TeamsError::OwnerCannotLeave) => Redirect::to("/team").into_response(),
+        Err(e) => oops(e),
+    }
+}
+
+#[derive(Deserialize)]
+struct SwitchForm {
+    office: i64,
+}
+
+/// Works in another of the person's offices. The choice is checked against
+/// their memberships; anything else is refused.
+async fn switch(
+    State(s): State<TeamsWeb>,
+    Extension(user): Extension<CurrentUser>,
+    Form(f): Form<SwitchForm>,
+) -> Response {
+    match s.service.switch(&user, f.office).await {
+        Ok(()) => Redirect::to("/").into_response(),
+        Err(TeamsError::NotMember) => {
+            (StatusCode::FORBIDDEN, "لست عضواً في هذا المكتب").into_response()
+        }
         Err(e) => oops(e),
     }
 }

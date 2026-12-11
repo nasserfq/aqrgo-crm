@@ -1,9 +1,11 @@
 //! Teams module: offices with an owner (مالك المكتب) and agents (وسطاء).
 //!
-//! Every person owns an office whose id is their own user id. An owner
-//! invites agents by email; an agent who accepts works in the owner's office
-//! (its table, row numbers and website) until they leave or are removed, and
-//! then returns to their own office, which kept their earlier rows.
+//! Offices are the tenants. Every person has a personal office (id = their
+//! user id) and may belong to others through `memberships`, with a role in
+//! each: one owner, any number of agents (invited by email). The office a
+//! person works in now is kept on the server (`current_office`) and checked
+//! against their memberships on every request; the client never chooses it
+//! unchecked. Listings, row numbers and the website belong to the office.
 //!
 //! Public API: [`TeamsService`] (which office a person works in, invites,
 //! members), [`InviteSender`], [`MailerInviteSender`], [`web`] and [`api`].
@@ -15,8 +17,8 @@ mod service;
 pub mod web;
 
 pub use service::{
-    invite_email, Invite, InviteSender, JoinError, MailerInviteSender, Member, PendingInvite,
-    TeamsError, TeamsService, INVITE_DAYS, MAX_PENDING_INVITES,
+    invite_email, Invite, InviteSender, JoinError, MailerInviteSender, Member, OfficeChoice,
+    PendingInvite, TeamsError, TeamsService, INVITE_DAYS, MAX_PENDING_INVITES,
 };
 
 pub const SCHEMA: &str = "teams";

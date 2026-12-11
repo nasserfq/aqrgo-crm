@@ -625,6 +625,7 @@ async fn an_agents_lead_is_saved_in_their_office_and_marked_as_theirs() {
         .await
         .unwrap();
     let owner = w.auth.user_for_session(&session).await.unwrap().unwrap();
+    let owner = teams.place(owner).await.unwrap();
     teams.invite(&owner, "nasser@example.com").await.unwrap();
     let agent = common::CurrentUser::solo(w.owner, "nasser@example.com", "ناصر");
     let token = sender.0.lock().unwrap().clone();

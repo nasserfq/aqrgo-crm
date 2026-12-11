@@ -16,11 +16,11 @@ async fn listing_queries_use_indexes() {
     testkit::assert_indexed(
         &pool,
         &[
-            "SELECT id FROM listings.listings WHERE owner_id = 1 AND status = 'available'
+            "SELECT id FROM listings.listings WHERE office_id = 1 AND status = 'available'
              ORDER BY listed_on DESC, id DESC LIMIT 2000",
-            "SELECT COALESCE(MAX(ref_no), 0) + 1 FROM listings.listings WHERE owner_id = 1",
-            "SELECT id FROM listings.listings WHERE id = 1 AND owner_id = 1",
-            "DELETE FROM listings.listings WHERE owner_id = 1",
+            "SELECT COALESCE(MAX(ref_no), 0) + 1 FROM listings.listings WHERE office_id = 1",
+            "SELECT id FROM listings.listings WHERE id = 1 AND office_id = 1",
+            "DELETE FROM listings.listings WHERE office_id = 1",
         ],
     )
     .await;
@@ -36,7 +36,7 @@ async fn recent_rows_come_straight_from_an_index() {
     // owner's rows to take five.
     let plan = testkit::plan(
         &pool,
-        "SELECT id FROM listings.listings WHERE owner_id = 1 ORDER BY id DESC LIMIT 5",
+        "SELECT id FROM listings.listings WHERE office_id = 1 ORDER BY id DESC LIMIT 5",
     )
     .await;
     assert!(

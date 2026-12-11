@@ -267,7 +267,7 @@ async fn a_long_table_is_capped_but_counted_and_exported_in_full() {
     let svc = ListingsService::new(pool.clone());
     let n = listings::TABLE_LIMIT + 5;
     sqlx::query(
-        "INSERT INTO listings.listings (owner_id, added_by, ref_no, offer_type, listed_on)
+        "INSERT INTO listings.listings (office_id, added_by, ref_no, offer_type, listed_on)
          SELECT 1, 1, g, 'أرض للبيع', DATE '2026-01-01' FROM generate_series(1, $1) g",
     )
     .bind(i32::try_from(n).unwrap())

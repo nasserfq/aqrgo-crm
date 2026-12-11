@@ -6,7 +6,7 @@
   {% if let Some(i) = invite %}
   <h1>دعوة للانضمام إلى {{ i.office_name }}</h1>
   <p>ستعمل في جدول عروض المكتب مع بقية الفريق. تضيف العروض من الموقع والتطبيق وتيليجرام وواتساب، وتعدّل ما أضفته أنت.</p>
-  <p class="muted">جدولك الخاص يبقى كما هو، ويعود إليك إن غادرت المكتب.</p>
+  <p class="muted">مكاتبك الأخرى تبقى كما هي، وتنتقل بينها من صفحة الفريق.</p>
   {% if let Some(err) = error %}<p class="error" role="alert">{{ err }}</p>{% endif %}
   <div class="row-actions">
     <form method="post" action="/team/join"><button class="btn primary" type="submit">قبول الدعوة</button></form>

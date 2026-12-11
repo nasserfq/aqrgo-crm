@@ -15,12 +15,14 @@ pub struct CurrentUser {
     pub email: String,
     pub name: String,
     pub is_admin: bool,
-    /// The office (team) whose table this person works in. Every person has
-    /// their own office whose id is their own user id; an agent who joined
-    /// someone else's office works in that one instead (the `teams` module
-    /// fills this in). Listings, the website and row numbers belong to it.
+    /// The office (tenant) this person is working in now. Everyone has a
+    /// personal office whose id is their user id and may belong to others;
+    /// the `teams` module sets this from their checked membership, never from
+    /// the client. Listings, the website and row numbers belong to it.
     pub office: i64,
     pub role: OfficeRole,
+    /// The office's name, for the top bar ("" until `teams` places them).
+    pub office_name: String,
 }
 
 /// What a person may do in the office they work in.
@@ -34,7 +36,7 @@ pub enum OfficeRole {
 }
 
 impl CurrentUser {
-    /// A person working in their own office (everyone, until they join another).
+    /// A person working in their personal office (until `teams` places them).
     pub fn solo(id: i64, email: impl Into<String>, name: impl Into<String>) -> Self {
         Self {
             id,
@@ -43,19 +45,23 @@ impl CurrentUser {
             is_admin: false,
             office: id,
             role: OfficeRole::Owner,
+            office_name: String::new(),
         }
     }
 
-    /// The same person working as an agent in `office`.
-    pub fn in_office(self, office: i64) -> Self {
-        let role = if office == self.id {
-            OfficeRole::Owner
-        } else {
-            OfficeRole::Agent
-        };
+    /// The same person working in `office` with `role` (as their membership says).
+    pub fn in_office(self, office: i64, role: OfficeRole) -> Self {
         Self {
             office,
             role,
+            ..self
+        }
+    }
+
+    /// The same person with the name of the office they work in.
+    pub fn with_office_name(self, office_name: impl Into<String>) -> Self {
+        Self {
+            office_name: office_name.into(),
             ..self
         }
     }
