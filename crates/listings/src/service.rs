@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use common::CurrentUser;
 use sqlx::PgPool;
 
 use crate::model::{Listing, ListingInput, Source, Status};
@@ -51,13 +52,15 @@ impl StatusCounts {
 }
 
 const COLUMNS: &str = "id, ref_no, offer_type, plan_no, plot_no, area, frontages, location, price, buyer, seller, broker, \
-                       rooms, bathrooms, floors, units, income, details, listed_on, status, source";
+                       rooms, bathrooms, floors, units, income, details, listed_on, status, source, \
+                       added_by, added_by_name";
 
 /// Told about every new row after it is saved (e.g. to send a push
 /// notification). A failing listener never fails the save.
 #[async_trait::async_trait]
 pub trait ListingListener: Send + Sync {
-    async fn created(&self, owner: i64, listing: &Listing, source: Source) -> Result<(), String>;
+    /// `listing.added_by` is the person who added it.
+    async fn created(&self, listing: &Listing, source: Source) -> Result<(), String>;
 }
 
 /// The only way other modules read or write listings.
@@ -85,7 +88,7 @@ fn owner_lock_key(owner: i64) -> i32 {
 pub const TABLE_LIMIT: i64 = 2000;
 
 /// `$1` search text (ILIKE pattern), `$2` status, `$3` owner.
-const FILTER_SQL: &str = "owner_id = $3
+const FILTER_SQL: &str = "office_id = $3
    AND ($1::text IS NULL OR concat_ws(' ', ref_no::text, offer_type, plan_no, plot_no, area, frontages,
         location, price, buyer, seller, broker, rooms, bathrooms, floors, units, income, details) ILIKE $1)
    AND ($2::text IS NULL OR status = $2)";
@@ -107,24 +110,64 @@ fn filter_binds(filter: &Filter) -> (Option<String>, Option<&'static str>) {
     (q, filter.status.map(Status::as_str))
 }
 
+/// The role listings are read and written as, so Postgres row-level security
+/// applies (see `migrations/0005_offices.sql`).
+const TENANT_ROLE: &str = "aqrgo_tenant";
+
+/// Switches the current transaction to `office`: from here until
+/// [`leave_office`] or the end of the transaction, Postgres shows and accepts
+/// only that office's rows, whatever the query says.
+pub async fn enter_office(conn: &mut sqlx::PgConnection, office: i64) -> Result<(), sqlx::Error> {
+    sqlx::query("SELECT set_config('app.office_id', $1, true)")
+        .bind(office.to_string())
+        .execute(&mut *conn)
+        .await?;
+    sqlx::query(&format!("SET LOCAL ROLE {TENANT_ROLE}"))
+        .execute(&mut *conn)
+        .await?;
+    Ok(())
+}
+
+/// Back to the connection's own role, for work on other modules' tables
+/// later in the same transaction.
+pub async fn leave_office(conn: &mut sqlx::PgConnection) -> Result<(), sqlx::Error> {
+    sqlx::query("RESET ROLE").execute(&mut *conn).await?;
+    sqlx::query("SELECT set_config('app.office_id', '', true)")
+        .execute(&mut *conn)
+        .await?;
+    Ok(())
+}
+
 impl ListingsService {
-    /// Deletes every row a user owns (their account is being deleted).
+    /// A transaction that sees only `office`'s rows.
+    async fn office_tx(
+        &self,
+        office: i64,
+    ) -> Result<sqlx::Transaction<'static, sqlx::Postgres>, sqlx::Error> {
+        let mut tx = self.pool.begin().await?;
+        enter_office(&mut tx, office).await?;
+        Ok(tx)
+    }
+
+    /// Deletes every row of a personal office (its owner's account is being deleted).
     pub async fn forget_owner(&self, owner: i64) -> Result<(), ListingsError> {
-        let mut conn = self.pool.acquire().await?;
-        Self::forget_owner_tx(&mut conn, owner).await?;
+        let mut tx = self.pool.begin().await?;
+        Self::forget_owner_tx(&mut tx, owner).await?;
+        tx.commit().await?;
         Ok(())
     }
 
-    /// Deletes every row a user owns inside an existing transaction.
+    /// Deletes every row of a personal office inside an existing transaction.
     pub async fn forget_owner_tx(
         conn: &mut sqlx::PgConnection,
         owner: i64,
     ) -> Result<(), sqlx::Error> {
-        sqlx::query("DELETE FROM listings.listings WHERE owner_id = $1")
+        enter_office(&mut *conn, owner).await?;
+        sqlx::query("DELETE FROM listings.listings WHERE office_id = $1")
             .bind(owner)
-            .execute(conn)
+            .execute(&mut *conn)
             .await?;
-        Ok(())
+        leave_office(conn).await
     }
 
     pub fn new(pool: PgPool) -> Self {
@@ -157,27 +200,32 @@ impl ListingsService {
     /// How many of the owner's rows match `filter`.
     pub async fn count(&self, owner: i64, filter: &Filter) -> Result<i64, ListingsError> {
         let (q, status) = filter_binds(filter);
-        Ok(sqlx::query_scalar(&format!(
+        let mut tx = self.office_tx(owner).await?;
+        let n = sqlx::query_scalar(&format!(
             "SELECT count(*) FROM listings.listings WHERE {FILTER_SQL}"
         ))
         .bind(q)
         .bind(status)
         .bind(owner)
-        .fetch_one(&self.pool)
-        .await?)
+        .fetch_one(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(n)
     }
 
     /// Counts of the owner's rows per status, ignoring any search.
     pub async fn status_counts(&self, owner: i64) -> Result<StatusCounts, ListingsError> {
+        let mut tx = self.office_tx(owner).await?;
         let (available, reserved, sold): (i64, i64, i64) = sqlx::query_as(
             "SELECT count(*) FILTER (WHERE status = 'available'),
                     count(*) FILTER (WHERE status = 'reserved'),
                     count(*) FILTER (WHERE status = 'sold')
-             FROM listings.listings WHERE owner_id = $1",
+             FROM listings.listings WHERE office_id = $1",
         )
         .bind(owner)
-        .fetch_one(&self.pool)
+        .fetch_one(&mut *tx)
         .await?;
+        tx.commit().await?;
         Ok(StatusCounts {
             all: available + reserved + sold,
             available,
@@ -200,46 +248,56 @@ impl ListingsService {
              ORDER BY listed_on DESC, id DESC
              LIMIT $4"
         );
-        Ok(sqlx::query_as::<_, Listing>(&sql)
+        let mut tx = self.office_tx(owner).await?;
+        let rows = sqlx::query_as::<_, Listing>(&sql)
             .bind(q)
             .bind(status)
             .bind(owner)
             .bind(limit)
-            .fetch_all(&self.pool)
-            .await?)
+            .fetch_all(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        Ok(rows)
     }
 
     pub async fn recent(&self, owner: i64, limit: i64) -> Result<Vec<Listing>, ListingsError> {
         let sql = format!(
-            "SELECT {COLUMNS} FROM listings.listings WHERE owner_id = $2 ORDER BY id DESC LIMIT $1"
+            "SELECT {COLUMNS} FROM listings.listings WHERE office_id = $2 ORDER BY id DESC LIMIT $1"
         );
-        Ok(sqlx::query_as::<_, Listing>(&sql)
+        let mut tx = self.office_tx(owner).await?;
+        let rows = sqlx::query_as::<_, Listing>(&sql)
             .bind(limit)
             .bind(owner)
-            .fetch_all(&self.pool)
-            .await?)
+            .fetch_all(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        Ok(rows)
     }
 
     pub async fn get(&self, owner: i64, id: i64) -> Result<Option<Listing>, ListingsError> {
         let sql =
-            format!("SELECT {COLUMNS} FROM listings.listings WHERE id = $1 AND owner_id = $2");
-        Ok(sqlx::query_as::<_, Listing>(&sql)
+            format!("SELECT {COLUMNS} FROM listings.listings WHERE id = $1 AND office_id = $2");
+        let mut tx = self.office_tx(owner).await?;
+        let row = sqlx::query_as::<_, Listing>(&sql)
             .bind(id)
             .bind(owner)
-            .fetch_optional(&self.pool)
-            .await?)
+            .fetch_optional(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        Ok(row)
     }
 
+    /// Adds a row to `by`'s office, marked as added by them.
     pub async fn create(
         &self,
-        owner: i64,
+        by: &CurrentUser,
         input: ListingInput,
         source: Source,
     ) -> Result<Listing, ListingsError> {
         let mut tx = self.pool.begin().await?;
-        let listing = Self::create_tx(&mut tx, owner, input, source).await?;
+        let listing = Self::create_tx(&mut tx, by, input, source).await?;
         tx.commit().await?;
-        self.notify_created(owner, &listing, source).await;
+        self.notify_created(&listing, source).await;
         Ok(listing)
     }
 
@@ -247,25 +305,28 @@ impl ListingsService {
     /// [`Self::notify_created`] after committing.
     pub async fn create_tx(
         conn: &mut sqlx::PgConnection,
-        owner: i64,
+        by: &CurrentUser,
         input: ListingInput,
         source: Source,
     ) -> Result<Listing, ListingsError> {
         let i = input.normalized().map_err(ListingsError::Invalid)?;
         let sql = format!(
             "INSERT INTO listings.listings (offer_type, plan_no, plot_no, area, frontages, location, price, buyer,
-                seller, broker, listed_on, status, owner_id, source, rooms, bathrooms, floors, units, income, details, ref_no)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,
-                     (SELECT COALESCE(MAX(ref_no), 0) + 1 FROM listings.listings WHERE owner_id = $13))
+                seller, broker, listed_on, status, office_id, source, rooms, bathrooms, floors, units, income, details,
+                added_by, added_by_name, ref_no)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,
+                     (SELECT COALESCE(MAX(ref_no), 0) + 1 FROM listings.listings WHERE office_id = $13))
              RETURNING {COLUMNS}"
         );
-        // Serialise inserts per owner so two saves at once (web + Telegram)
-        // never pick the same running number.
+        let owner = by.office;
+        // Serialise inserts per office so two saves at once (web + Telegram,
+        // or two agents) never pick the same running number.
         sqlx::query("SELECT pg_advisory_xact_lock(hashtext('listings.ref_no'), $1::int)")
             .bind(owner_lock_key(owner))
             .execute(&mut *conn)
             .await?;
-        Ok(sqlx::query_as::<_, Listing>(&sql)
+        enter_office(&mut *conn, owner).await?;
+        let listing = sqlx::query_as::<_, Listing>(&sql)
             .bind(&i.offer_type)
             .bind(&i.plan_no)
             .bind(&i.plot_no)
@@ -286,22 +347,28 @@ impl ListingsService {
             .bind(&i.units)
             .bind(&i.income)
             .bind(&i.details)
+            .bind(by.id)
+            .bind(&by.name)
             .fetch_one(&mut *conn)
-            .await?)
+            .await?;
+        leave_office(conn).await?;
+        Ok(listing)
     }
 
     /// Tells listeners (such as push notifications) after a listing commit succeeds.
-    pub async fn notify_created(&self, owner: i64, listing: &Listing, source: Source) {
+    pub async fn notify_created(&self, listing: &Listing, source: Source) {
         for l in &self.listeners {
-            if let Err(e) = l.created(owner, listing, source).await {
+            if let Err(e) = l.created(listing, source).await {
                 tracing::warn!(error = %e, listing = listing.id, "listing listener failed");
             }
         }
     }
 
+    /// Changes a row in `by`'s office. Agents may change only rows they added
+    /// (`None` otherwise); the owner may change any.
     pub async fn update(
         &self,
-        owner: i64,
+        by: &CurrentUser,
         id: i64,
         input: ListingInput,
     ) -> Result<Option<Listing>, ListingsError> {
@@ -310,10 +377,11 @@ impl ListingsService {
             "UPDATE listings.listings SET offer_type=$2, plan_no=$3, plot_no=$4, area=$5, frontages=$6,
                 location=$7, price=$8, buyer=$9, seller=$10, broker=$11, listed_on=COALESCE($12, listed_on), status=$13,
                 rooms=$15, bathrooms=$16, floors=$17, units=$18, income=$19, details=$20, updated_at=now()
-             WHERE id = $1 AND owner_id = $14
+             WHERE id = $1 AND office_id = $14 AND ($21 OR added_by = $22)
              RETURNING {COLUMNS}"
         );
-        Ok(sqlx::query_as::<_, Listing>(&sql)
+        let mut tx = self.office_tx(by.office).await?;
+        let row = sqlx::query_as::<_, Listing>(&sql)
             .bind(id)
             .bind(&i.offer_type)
             .bind(&i.plan_no)
@@ -327,23 +395,35 @@ impl ListingsService {
             .bind(&i.broker)
             .bind(i.listed_on)
             .bind(i.status.as_str())
-            .bind(owner)
+            .bind(by.office)
             .bind(&i.rooms)
             .bind(&i.bathrooms)
             .bind(&i.floors)
             .bind(&i.units)
             .bind(&i.income)
             .bind(&i.details)
-            .fetch_optional(&self.pool)
-            .await?)
+            .bind(by.is_owner())
+            .bind(by.id)
+            .fetch_optional(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        Ok(row)
     }
 
-    pub async fn delete(&self, owner: i64, id: i64) -> Result<bool, ListingsError> {
-        let r = sqlx::query("DELETE FROM listings.listings WHERE id = $1 AND owner_id = $2")
-            .bind(id)
-            .bind(owner)
-            .execute(&self.pool)
-            .await?;
+    /// Deletes a row in `by`'s office, with the same rule as [`Self::update`].
+    pub async fn delete(&self, by: &CurrentUser, id: i64) -> Result<bool, ListingsError> {
+        let mut tx = self.office_tx(by.office).await?;
+        let r = sqlx::query(
+            "DELETE FROM listings.listings
+              WHERE id = $1 AND office_id = $2 AND ($3 OR added_by = $4)",
+        )
+        .bind(id)
+        .bind(by.office)
+        .bind(by.is_owner())
+        .bind(by.id)
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
         Ok(r.rows_affected() > 0)
     }
 }

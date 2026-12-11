@@ -15,9 +15,12 @@ pages, so each user only ever sees and changes their own rows.
    ordinary sessions: they renew on use and end after 365 unused days or on sign-out, and removed from `ALLOWED_EMAILS` means signed out.
 4. `POST /api/v1/auth/logout` (with the token) → `204`.
 
-`GET /api/v1/me` → the signed-in user. A missing or expired token gives `401`.
+`GET /api/v1/me` → the signed-in user, with `office` (the office they work in)
+and `role` (`owner` or `agent`). A missing or expired token gives `401`.
 `DELETE /api/v1/me` → `204`: deletes the account and everything it owns (rows,
 phones, site, drafts), module by module. App Store rules require this in the app.
+An office owner who still has agents gets `409` with an Arabic message: they
+remove them on the web team page first.
 
 `GET /api/v1/auth/options` → `{"google": bool}`: which sign-in buttons to show.
 
@@ -61,13 +64,27 @@ unknown or unavailable channel answers `404`.
 | `GET /api/v1/listings?q=&status=` | `{"listings": [row, ...]}`, newest first. `q` searches every column (Arabic or Western digits); `status` is `available`, `reserved` or `sold`. |
 | `GET /api/v1/listings/meta` | Form fields with Arabic labels, quick offer types, statuses. |
 | `POST /api/v1/listings` | `201` + row. Body: any of the field keys, `listed_on` (`YYYY-MM-DD`, default today in Riyadh), `status`. |
-| `GET /api/v1/listings/{id}` | row, or `404` (also for another user's row). |
-| `PUT /api/v1/listings/{id}` | row. Replaces all fields: send the whole row. |
-| `DELETE /api/v1/listings/{id}` | `204`. |
+| `GET /api/v1/listings/{id}` | row, or `404` (also for a row outside the person's office). |
+| `PUT /api/v1/listings/{id}` | row. Replaces all fields: send the whole row. `404` when `can_edit` is false. |
+| `DELETE /api/v1/listings/{id}` | `204`. `404` when `can_edit` is false. |
 | `POST /api/v1/listings/extract` `{"text"}` | `{"listings": [draft, ...]}`: the Telegram bot's AI reads pasted text. Saves nothing; the app fills its form with a draft for review. `503` when the AI isn't set up, `422` for empty or over 4000 characters. |
 
 A row carries every stored field plus `number` (running number in Arabic-Indic
-digits), `status_label`, `date_hijri` and `date_gregorian`, ready to show.
+digits), `status_label`, `date_hijri` and `date_gregorian`, ready to show,
+`added_by` and `added_by_name` (who added it) and `can_edit` (agents edit only
+the rows they added; the office owner edits all).
+
+## Teams (offices)
+
+A person belongs to one or more offices (their personal one, plus any they
+joined) and works in one at a time, chosen on the server; listings, row
+numbers and the website belong to that office. Inviting, removing and leaving
+happen on the web (`/team`).
+
+| Call | Answer |
+| --- | --- |
+| `GET /api/v1/team` | `{"office_id", "office_name", "role": "owner" \| "agent", "members": [{"user_id", "name", "email", "role", "joined_at"}], "offices": [{"id", "name", "role"}]}`. `offices` are all the person's offices, for a switcher. |
+| `POST /api/v1/offices/{id}/switch` | `204`: works in that office from now on (all devices and the bots). `403` unless the person belongs to it. |
 Invalid input (no offer type, location or plan number; a bad date or status)
 answers `422` with the Arabic message to show.
 

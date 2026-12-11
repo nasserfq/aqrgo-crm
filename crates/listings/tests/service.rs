@@ -7,6 +7,10 @@
 
 use listings::{Filter, ListingInput, ListingsService, Source, Status};
 
+fn solo(id: i64) -> common::CurrentUser {
+    common::CurrentUser::solo(id, format!("u{id}@x.sa"), format!("u{id}"))
+}
+
 async fn service() -> ListingsService {
     let pool = testkit::fresh_pool().await;
     common::db::migrate_module(&pool, listings::SCHEMA, &listings::MIGRATOR)
@@ -27,12 +31,18 @@ fn land(location: &str) -> ListingInput {
 #[tokio::test]
 async fn each_owner_numbers_their_rows_from_one() {
     let svc = service().await;
-    let a1 = svc.create(1, land("الملقا"), Source::Web).await.unwrap();
-    let b1 = svc
-        .create(2, land("النرجس"), Source::Telegram)
+    let a1 = svc
+        .create(&solo(1), land("الملقا"), Source::Web)
         .await
         .unwrap();
-    let a2 = svc.create(1, land("حطين"), Source::Web).await.unwrap();
+    let b1 = svc
+        .create(&solo(2), land("النرجس"), Source::Telegram)
+        .await
+        .unwrap();
+    let a2 = svc
+        .create(&solo(1), land("حطين"), Source::Web)
+        .await
+        .unwrap();
     assert_eq!((a1.ref_no, a2.ref_no, b1.ref_no), (1, 2, 1));
     assert_eq!(a2.number(), "٢");
 }
@@ -40,16 +50,19 @@ async fn each_owner_numbers_their_rows_from_one() {
 #[tokio::test]
 async fn owners_cannot_see_or_touch_each_others_rows() {
     let svc = service().await;
-    let mine = svc.create(1, land("الملقا"), Source::Web).await.unwrap();
+    let mine = svc
+        .create(&solo(1), land("الملقا"), Source::Web)
+        .await
+        .unwrap();
 
     assert!(svc.list(2, &Filter::default()).await.unwrap().is_empty());
     assert!(svc.get(2, mine.id).await.unwrap().is_none());
     assert!(svc
-        .update(2, mine.id, land("مسروق"))
+        .update(&solo(2), mine.id, land("مسروق"))
         .await
         .unwrap()
         .is_none());
-    assert!(!svc.delete(2, mine.id).await.unwrap());
+    assert!(!svc.delete(&solo(2), mine.id).await.unwrap());
 
     let still = svc.get(1, mine.id).await.unwrap().unwrap();
     assert_eq!(still.location, "الملقا");
@@ -58,9 +71,11 @@ async fn owners_cannot_see_or_touch_each_others_rows() {
 #[tokio::test]
 async fn search_matches_any_column_and_arabic_digits() {
     let svc = service().await;
-    svc.create(1, land("الملقا"), Source::Web).await.unwrap();
+    svc.create(&solo(1), land("الملقا"), Source::Web)
+        .await
+        .unwrap();
     svc.create(
-        1,
+        &solo(1),
         ListingInput {
             seller: "أبو ناصر 0555".into(),
             ..land("النرجس")
@@ -111,12 +126,15 @@ async fn search_matches_any_column_and_arabic_digits() {
 #[tokio::test]
 async fn edit_changes_status_and_filter_by_status() {
     let svc = service().await;
-    let l = svc.create(1, land("الملقا"), Source::Web).await.unwrap();
+    let l = svc
+        .create(&solo(1), land("الملقا"), Source::Web)
+        .await
+        .unwrap();
     assert_eq!(l.status(), Status::Available);
 
     let sold = svc
         .update(
-            1,
+            &solo(1),
             l.id,
             ListingInput {
                 status: Status::Sold,
@@ -148,7 +166,7 @@ async fn rejects_an_empty_row() {
     let svc = service().await;
     assert!(svc
         .create(
-            1,
+            &solo(1),
             ListingInput {
                 price: "  ".into(),
                 ..Default::default()
@@ -166,7 +184,8 @@ async fn simultaneous_saves_all_get_their_own_number() {
     for i in 0..12 {
         let svc = svc.clone();
         handles.push(tokio::spawn(async move {
-            svc.create(1, land(&format!("حي {i}")), Source::Web).await
+            svc.create(&solo(1), land(&format!("حي {i}")), Source::Web)
+                .await
         }));
     }
     let mut numbers = Vec::new();
@@ -191,7 +210,7 @@ async fn keeps_building_details_and_finds_them() {
         details: "مصعد راكب\nتشطيب حديث\nمباشر مع الوكيل".into(),
         ..Default::default()
     };
-    let saved = svc.create(1, input, Source::Telegram).await.unwrap();
+    let saved = svc.create(&solo(1), input, Source::Telegram).await.unwrap();
     let got = svc.get(1, saved.id).await.unwrap().unwrap().to_input();
     assert_eq!(got.rooms, "44", "digits normalised like other columns");
     assert_eq!(got.bathrooms, "33");
@@ -213,7 +232,7 @@ async fn edit_without_date_preserves_original_listed_on() {
     let historical = chrono::NaiveDate::from_ymd_opt(2025, 1, 15).unwrap();
     let created = svc
         .create(
-            1,
+            &solo(1),
             ListingInput {
                 listed_on: Some(historical),
                 ..land("الملقا")
@@ -226,7 +245,7 @@ async fn edit_without_date_preserves_original_listed_on() {
 
     let updated = svc
         .update(
-            1,
+            &solo(1),
             created.id,
             ListingInput {
                 listed_on: None,
@@ -248,14 +267,16 @@ async fn a_long_table_is_capped_but_counted_and_exported_in_full() {
     let svc = ListingsService::new(pool.clone());
     let n = listings::TABLE_LIMIT + 5;
     sqlx::query(
-        "INSERT INTO listings.listings (owner_id, ref_no, offer_type, listed_on)
-         SELECT 1, g, 'أرض للبيع', DATE '2026-01-01' FROM generate_series(1, $1) g",
+        "INSERT INTO listings.listings (office_id, added_by, ref_no, offer_type, listed_on)
+         SELECT 1, 1, g, 'أرض للبيع', DATE '2026-01-01' FROM generate_series(1, $1) g",
     )
     .bind(i32::try_from(n).unwrap())
     .execute(&pool)
     .await
     .unwrap();
-    svc.create(2, land("الملقا"), Source::Web).await.unwrap();
+    svc.create(&solo(2), land("الملقا"), Source::Web)
+        .await
+        .unwrap();
 
     let all = Filter::default();
     assert_eq!(
@@ -276,11 +297,18 @@ async fn a_long_table_is_capped_but_counted_and_exported_in_full() {
 #[tokio::test]
 async fn status_counts_cover_only_the_owners_rows() {
     let svc = service().await;
-    let a = svc.create(1, land("الملقا"), Source::Web).await.unwrap();
-    svc.create(1, land("حطين"), Source::Web).await.unwrap();
-    svc.create(2, land("النرجس"), Source::Web).await.unwrap();
+    let a = svc
+        .create(&solo(1), land("الملقا"), Source::Web)
+        .await
+        .unwrap();
+    svc.create(&solo(1), land("حطين"), Source::Web)
+        .await
+        .unwrap();
+    svc.create(&solo(2), land("النرجس"), Source::Web)
+        .await
+        .unwrap();
     svc.update(
-        1,
+        &solo(1),
         a.id,
         ListingInput {
             status: Status::Reserved,

@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}دعوة للانضمام{% endblock %}
+{% block nav %}{% include "nav.html" %}{% endblock %}
+{% block content %}
+<section class="card narrow team">
+  {% if let Some(i) = invite %}
+  <h1>دعوة للانضمام إلى {{ i.office_name }}</h1>
+  <p>ستعمل في جدول عروض المكتب مع بقية الفريق. تضيف العروض من الموقع والتطبيق وتيليجرام وواتساب، وتعدّل ما أضفته أنت.</p>
+  <p class="muted">مكاتبك الأخرى تبقى كما هي، وتنتقل بينها من صفحة الفريق.</p>
+  {% if let Some(err) = error %}<p class="error" role="alert">{{ err }}</p>{% endif %}
+  <div class="row-actions">
+    <form method="post" action="/team/join"><button class="btn primary" type="submit">قبول الدعوة</button></form>
+    <form method="post" action="/team/join/decline"><button class="btn ghost" type="submit">ليس الآن</button></form>
+  </div>
+  {% else %}
+  <h1>الدعوة غير صالحة</h1>
+  <p>{{ error.clone().unwrap_or_default() }}</p>
+  <a class="btn" href="/">جدول العروض</a>
+  {% endif %}
+</section>
+{% endblock %}

@@ -9,6 +9,10 @@
 //! cookies and IP addresses are not sent either (`send_default_pii` is off), and
 //! query strings are dropped (they can hold a Google sign-in code or a search
 //! for a client's phone number).
+//!
+//! Each event from a signed-in request carries the office id (`office_id`
+//! tag) and the person's numeric user id, never their name or email, so a
+//! problem can be traced to the offices it touches.
 
 use std::{borrow::Cow, str::FromStr, sync::Arc};
 

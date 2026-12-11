@@ -20,9 +20,22 @@ Columns, right to left, in this order (from the Word table), plus the columns re
 
 ## Users and sign-in
 
-- Single users, no teams yet. Anyone can sign up; each user sees and edits only their own rows. Optional `ALLOWED_EMAILS` restricts sign-up.
+- Anyone can sign up. Optional `ALLOWED_EMAILS` restricts sign-up.
 - Sign in with Google, or with a 6-digit code sent by email. Codes expire after 10 minutes, are single use, lock after 5 wrong tries, max 5 requests per hour per email.
 - Emails go through AWS SES, sent by a background job.
+
+## Teams (offices)
+
+Agreed with Nasser on 2026-12-11, rebuilt the same day after the multi-tenant architecture guide he shared (planningroom.tech, "Multi-Tenant Architecture: Engineering for Vibe Coders").
+
+- Offices are the tenants. Everyone gets a personal office (its id is their user id, so existing rows needed no move) and may belong to other offices too: `teams.memberships` gives a role per office.
+- Two roles: مالك المكتب (owner, one per office) and وسيط (agent). The owner invites agents by email from `/team` (SES, link valid 7 days, at most 20 waiting), removes them, edits every row and runs the office website. No seat limit or billing yet.
+- Agents see the whole office table and add rows from the web, the app, Telegram and WhatsApp; they edit or delete only rows they added. Every row keeps who added it (`added_by`, with their name).
+- A person switches office in the team page (web) or the account screen (app). The current office is kept on the server and checked against memberships on every request; an office id from a client is never trusted. Telegram and WhatsApp leads go to the office the person works in now; the push goes to their phones.
+- Isolation, in layers: every listings query filters by `office_id`; Postgres row-level security on `listings.listings` refuses any other office's rows even when a query forgets the filter (the app works on it as role `aqrgo_tenant` with `app.office_id` set per transaction); a cross-office test suite (`crates/app/tests/teams.rs`) tries every route against another office's rows.
+- Sentry events carry the office id and numeric user id (no names or emails). The AI paste box is rate-limited per person and per office.
+- Leaving or being removed: the agent's rows stay with the office; they go back to their personal office. An owner deletes their account only after removing their agents.
+- Later: billing and usage per office, restoring one office from backup (today's backup is the whole database), office export beyond the Excel file.
 
 ## Telegram
 
@@ -49,7 +62,7 @@ Agreed with Nasser on 2026-11-14.
 
 ## Architecture
 
-- Rust + Axum modular monolith (Cargo workspace). Modules: `listings`, `auth`, `telegram` (the bot conversation and the Telegram adapter), `whatsapp` (the WhatsApp adapter), `ai`, `jobs`, `mailer`, `sites`, `push`, `common`, wired by `app`. Modules talk through public APIs and each owns its own Postgres schema and migrations.
+- Rust + Axum modular monolith (Cargo workspace). Modules: `listings`, `auth`, `telegram` (the bot conversation and the Telegram adapter), `whatsapp` (the WhatsApp adapter), `ai`, `jobs`, `mailer`, `sites`, `push`, `teams` (offices, invites and members), `common`, wired by `app`. Modules talk through public APIs and each owns its own Postgres schema and migrations.
 - Server-rendered pages (Askama + a little htmx), plus a JSON API under `/api/v1` with bearer tokens for the iOS and Android apps (see `docs/api.md`).
 - PostgreSQL, self-hosted next to the app (not Supabase), with daily backups.
 - Background jobs: Postgres-backed queue with retries.

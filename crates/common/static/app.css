@@ -952,3 +952,21 @@ button.link:active, a.link:active { opacity: .7; }
 .check .choice { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; min-width: 0; }
 .check .choice b { flex-basis: 100%; font-weight: 600; }
 .check .choice small { color: var(--muted); font-size: 13px; }
+
+/* Offices (teams) */
+fieldset.plain { display: contents; }
+fieldset.plain:disabled input, fieldset.plain:disabled select, fieldset.plain:disabled textarea { opacity: .75; cursor: default; }
+td.status .by { display: block; margin-top: 4px; font-size: .75rem; color: var(--muted); white-space: nowrap; }
+.added-by { margin: 0 0 12px; }
+.team-list { list-style: none; margin: 16px 0 24px; padding: 0; border: 1px solid var(--line); border-radius: var(--radius); }
+.team-row { display: flex; align-items: center; gap: 12px; padding: 12px 14px; }
+.team-row + .team-row { border-top: 1px solid var(--line); }
+.team-who { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.team-who span { overflow: hidden; text-overflow: ellipsis; }
+.role-tag { font-size: .8rem; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+.role-tag.owner { color: var(--ink, inherit); font-weight: 600; }
+.invite-form { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; }
+.invite-form .field { flex: 1; min-width: 220px; }
+.btn.small { padding: 6px 12px; font-size: .85rem; }
+.who-name .who-office { display: block; font-size: .75rem; color: var(--muted); text-decoration: none; }
+.who-name .who-office:hover { text-decoration: underline; }

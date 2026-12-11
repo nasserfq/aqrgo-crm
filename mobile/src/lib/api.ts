@@ -3,7 +3,23 @@
 
 export type Status = 'available' | 'reserved' | 'sold';
 
-export type User = { id: number; email: string; name: string };
+export type User = {
+  id: number;
+  email: string;
+  name: string;
+  /** The office (team) they work in and their role there. */
+  office?: number;
+  role?: 'owner' | 'agent';
+};
+
+export type OfficeRole = 'owner' | 'agent';
+export type Team = {
+  office_id: number;
+  office_name: string;
+  role: OfficeRole;
+  members: { user_id: number; name: string; email: string; role: OfficeRole }[];
+  offices: { id: number; name: string; role: OfficeRole }[];
+};
 
 export type ChannelName = 'telegram' | 'whatsapp';
 export type Channels = Record<ChannelName, { available: boolean; linked: boolean }>;
@@ -34,11 +50,19 @@ export type Listing = {
   date_hijri: string;
   date_gregorian: string;
   source: string;
+  /** Who added it, in an office (team). Older servers leave these out. */
+  added_by?: number;
+  added_by_name?: string;
+  /** False for a row another agent added: only they or the office owner edit it. */
+  can_edit?: boolean;
 };
 
 /** What the app sends when creating or editing a row. Missing fields are empty. */
 export type ListingInput = Partial<
-  Omit<Listing, 'id' | 'ref_no' | 'number' | 'status_label' | 'date_hijri' | 'date_gregorian' | 'source'>
+  Omit<
+    Listing,
+    'id' | 'ref_no' | 'number' | 'status_label' | 'date_hijri' | 'date_gregorian' | 'source' | 'added_by' | 'added_by_name' | 'can_edit'
+  >
 >;
 
 /** A row the AI read from pasted text, not saved yet. */
@@ -192,6 +216,11 @@ export function createApi(opts: Options) {
       ),
     /** Deletes the account and everything in it. */
     deleteAccount: () => request<void>('DELETE', '/api/v1/me'),
+
+    /** The office this person works in now, its people, and their other offices. */
+    team: () => request<Team>('GET', '/api/v1/team'),
+    /** Works in another of their offices (the server checks the membership). */
+    switchOffice: (id: number) => request<void>('POST', `/api/v1/offices/${id}/switch`),
 
     /** Which chat bots the server runs, and which this account has linked. */
     channels: () => request<Channels>('GET', '/api/v1/channels'),

@@ -2,8 +2,9 @@
 //!
 //! Public API used by other modules: [`ListingsService`], [`ListingInput`],
 //! [`Listing`], [`Status`], [`Source`], [`web::router`] and [`api::router`] (JSON for the mobile apps).
-//! Owns the `listings` Postgres schema. Every row belongs to one user
-//! (`owner_id`), and every query is scoped to that owner.
+//! Owns the `listings` Postgres schema. Every row belongs to one office
+//! (`office_id`; Postgres row-level security keeps offices apart) and remembers who added it
+//! (`added_by`). Reads are scoped to the office; agents change only their own rows.
 
 pub mod api;
 mod model;
@@ -14,7 +15,8 @@ pub use model::{
     Listing, ListingInput, Source, Status, BUILDING_FIELDS, FIELDS, OFFER_TYPE_SUGGESTIONS,
 };
 pub use service::{
-    Filter, ListingListener, ListingsError, ListingsService, StatusCounts, TABLE_LIMIT,
+    enter_office, leave_office, Filter, ListingListener, ListingsError, ListingsService,
+    StatusCounts, TABLE_LIMIT,
 };
 
 pub const SCHEMA: &str = "listings";

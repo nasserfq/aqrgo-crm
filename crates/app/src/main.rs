@@ -183,7 +183,8 @@ async fn run(cfg: Config) -> anyhow::Result<()> {
             auth_service,
             modules.listings.clone(),
             extractor,
-        );
+        )
+        .with_teams(modules.teams.service().clone());
         let cleanup_bot = bot.clone();
         let cleanup_pool = pool.clone();
         let mut cleanup_shutdown = shutdown_rx.clone();
