@@ -205,6 +205,10 @@ pub struct Listing {
     pub listed_on: NaiveDate,
     pub status: String,
     pub source: String,
+    /// The person who added the row (a user id).
+    pub added_by: i64,
+    /// Their name when they added it ("" for rows from before offices).
+    pub added_by_name: String,
 }
 
 impl Listing {

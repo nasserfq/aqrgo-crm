@@ -6,12 +6,14 @@
   <div class="card-head">
     <div>
       <a class="back" href="/">→ جدول العروض</a>
-      <h1>{% if id.is_some() %}تعديل العرض رقم {{ number }}{% else %}عرض جديد{% endif %}</h1>
+      <h1>{% if id.is_some() && !editable %}العرض رقم {{ number }}{% elif id.is_some() %}تعديل العرض رقم {{ number }}{% else %}عرض جديد{% endif %}</h1>
     </div>
     {% if id.is_none() %}<p class="hint head-hint">اكتب ما تعرفه الآن، وأكمل الباقي لاحقاً.</p>{% endif %}
   </div>
   {% if let Some(err) = error %}<p class="error" role="alert">{{ err }}</p>{% endif %}
+  {% if let Some(name) = added_by_name %}<p class="hint added-by">أضافه {{ name }}{% if !editable %}، ويعدّله هو أو مالك المكتب.{% endif %}</p>{% endif %}
   <form method="post" action="{% if let Some(i) = id %}/listings/{{ i }}{% else %}/listings/new{% endif %}" class="form-sections">
+    <fieldset class="plain"{% if !editable %} disabled{% endif %}>
     {% for (title, group) in self.sections() %}
     <fieldset class="group">
       <legend>{{ title }}</legend>
@@ -48,16 +50,17 @@
         </label>
       </div>
     </fieldset>
+    </fieldset>
     <div class="form-actions sticky-actions">
-      <button class="btn primary" type="submit">حفظ</button>
-      <a class="btn ghost" href="/">إلغاء</a>
+      {% if editable %}<button class="btn primary" type="submit">حفظ</button>
+      <a class="btn ghost" href="/">إلغاء</a>{% else %}<a class="btn" href="/">رجوع</a>{% endif %}
     </div>
   </form>
-  {% if let Some(i) = id %}
+  {% if editable %}{% if let Some(i) = id %}
   <form method="post" action="/listings/{{ i }}/delete" class="danger-zone" onsubmit="return confirm('حذف هذا العرض نهائياً؟')">
     <div><b>حذف نهائي</b><p class="hint">يُحذف نهائياً من جدولك ومن موقعك.</p></div>
     <button class="btn danger" type="submit">حذف العرض</button>
   </form>
-  {% endif %}
+  {% endif %}{% endif %}
 </section>
 {% endblock %}

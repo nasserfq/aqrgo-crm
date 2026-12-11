@@ -20,9 +20,21 @@ Columns, right to left, in this order (from the Word table), plus the columns re
 
 ## Users and sign-in
 
-- Single users, no teams yet. Anyone can sign up; each user sees and edits only their own rows. Optional `ALLOWED_EMAILS` restricts sign-up.
+- Anyone can sign up. Optional `ALLOWED_EMAILS` restricts sign-up.
 - Sign in with Google, or with a 6-digit code sent by email. Codes expire after 10 minutes, are single use, lock after 5 wrong tries, max 5 requests per hour per email.
 - Emails go through AWS SES, sent by a background job.
+
+## Teams (offices)
+
+Agreed with Nasser on 2026-12-11.
+
+- Every person owns an office (its id is their user id), so a solo account is a one-person office and nothing changes for it.
+- Two roles: مالك المكتب (owner) and وسيط (agent). The owner invites agents by email from `/team` (SES, link valid 7 days, at most 20 waiting), removes them, edits every row and runs the office website. No seat limit or billing yet.
+- Agents see the whole office table and add rows from the web, the app, Telegram and WhatsApp; they edit or delete only rows they added. Every row remembers who added it (`added_by`, with their name kept on the row).
+- One office at a time: an agent leaves before joining another office, and an owner whose office has agents can't join one. An agent's own office keeps its earlier rows while they are away and they return to it when they leave or are removed; rows they added stay with the office.
+- Telegram and WhatsApp stay linked per person; their leads go into the office they work in, and the push goes to their own phones.
+- Row numbers (م) run per office. The website (موقعي) is one per office, owned by the owner.
+- An owner deletes their account only after removing their agents.
 
 ## Telegram
 
@@ -49,7 +61,7 @@ Agreed with Nasser on 2026-11-14.
 
 ## Architecture
 
-- Rust + Axum modular monolith (Cargo workspace). Modules: `listings`, `auth`, `telegram` (the bot conversation and the Telegram adapter), `whatsapp` (the WhatsApp adapter), `ai`, `jobs`, `mailer`, `sites`, `push`, `common`, wired by `app`. Modules talk through public APIs and each owns its own Postgres schema and migrations.
+- Rust + Axum modular monolith (Cargo workspace). Modules: `listings`, `auth`, `telegram` (the bot conversation and the Telegram adapter), `whatsapp` (the WhatsApp adapter), `ai`, `jobs`, `mailer`, `sites`, `push`, `teams` (offices, invites and members), `common`, wired by `app`. Modules talk through public APIs and each owns its own Postgres schema and migrations.
 - Server-rendered pages (Askama + a little htmx), plus a JSON API under `/api/v1` with bearer tokens for the iOS and Android apps (see `docs/api.md`).
 - PostgreSQL, self-hosted next to the app (not Supabase), with daily backups.
 - Background jobs: Postgres-backed queue with retries.
