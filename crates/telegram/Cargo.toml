@@ -7,7 +7,6 @@ publish.workspace = true
 [dependencies]
 common.workspace = true
 listings.workspace = true
-teams.workspace = true
 auth.workspace = true
 ai.workspace = true
 jobs.workspace = true

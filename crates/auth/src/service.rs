@@ -247,7 +247,12 @@ impl From<UserRow> for CurrentUser {
         } else {
             r.name
         };
-        CurrentUser::solo(r.id, r.email, name)
+        CurrentUser {
+            id: r.id,
+            email: r.email,
+            name,
+            is_admin: false,
+        }
     }
 }
 

@@ -12,7 +12,7 @@ export default function EditListing() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const listingId = Number(id);
   const validId = Number.isInteger(listingId) && listingId > 0;
-  const { api, user } = useSession();
+  const { api } = useSession();
   const c = useColors();
   const qc = useQueryClient();
 
@@ -52,19 +52,10 @@ export default function EditListing() {
   if (!listing.data) return <ActivityIndicator style={{ marginTop: 48 }} color={c.accent} />;
 
   const l = listing.data;
-  const editable = l.can_edit !== false;
-  const addedBy =
-    l.added_by_name && user && l.added_by !== user.id ? (
-      <Note kind="info">{editable ? `أضافه ${l.added_by_name}` : `أضافه ${l.added_by_name}، ويعدّله هو أو مالك المكتب.`}</Note>
-    ) : null;
-  if (!editable) {
-    return <ListingForm key={l.id} initial={toInput(l)} dateHint={`${l.date_hijri} · ${l.date_gregorian}`} header={addedBy} />;
-  }
   return (
     <ListingForm
       key={l.id}
       initial={toInput(l)}
-      header={addedBy}
       dateHint={`${l.date_hijri} · ${l.date_gregorian}`}
       busy={save.isPending || remove.isPending}
       error={(save.error ?? remove.error)?.message}

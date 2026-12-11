@@ -66,8 +66,6 @@ struct IndexPage {
     fields: &'static [(&'static str, &'static str)],
     filtered: bool,
     counts: crate::StatusCounts,
-    /// Rows added by someone other than the office owner show who added them.
-    office: i64,
 }
 
 #[derive(Template)]
@@ -76,7 +74,6 @@ struct RowsPartial {
     listings: Vec<Listing>,
     total: i64,
     filtered: bool,
-    office: i64,
 }
 
 #[derive(Template)]
@@ -92,10 +89,6 @@ struct FormPage {
     error: Option<String>,
     statuses: [Status; 3],
     suggestions: &'static [&'static str],
-    /// Who added the row, when it wasn't this person (shown above the form).
-    added_by_name: Option<String>,
-    /// Agents see other agents' rows read-only.
-    editable: bool,
 }
 
 impl FormPage {
@@ -118,20 +111,6 @@ impl FormPage {
             error,
             statuses: Status::ALL,
             suggestions: OFFER_TYPE_SUGGESTIONS,
-            added_by_name: None,
-            editable: true,
-        }
-    }
-
-    /// The form for an existing row: read-only for an agent when someone else added it.
-    fn for_row(user: CurrentUser, l: &Listing, input: ListingInput, error: Option<String>) -> Self {
-        let editable = user.can_edit_row_of(l.added_by);
-        let added_by_name =
-            (l.added_by != user.id && !l.added_by_name.is_empty()).then(|| l.added_by_name.clone());
-        Self {
-            added_by_name,
-            editable,
-            ..Self::new(user, Some(l.id), l.number(), input, error)
         }
     }
 
@@ -216,9 +195,8 @@ async fn index(
     Extension(user): Extension<CurrentUser>,
     Query(fq): Query<FilterQuery>,
 ) -> Result<Html<String>, WebError> {
-    let (listings, total) = capped_list(&svc, user.office, &fq.to_filter()).await?;
-    let counts = svc.status_counts(user.office).await?;
-    let office = user.office;
+    let (listings, total) = capped_list(&svc, user.id, &fq.to_filter()).await?;
+    let counts = svc.status_counts(user.id).await?;
     page(&IndexPage {
         user,
         nav: Nav::Listings,
@@ -230,7 +208,6 @@ async fn index(
         fields: FIELDS,
         filtered: fq.is_filtered(),
         counts,
-        office,
     })
 }
 
@@ -239,12 +216,11 @@ async fn rows(
     Extension(user): Extension<CurrentUser>,
     Query(fq): Query<FilterQuery>,
 ) -> Result<Html<String>, WebError> {
-    let (listings, total) = capped_list(&svc, user.office, &fq.to_filter()).await?;
+    let (listings, total) = capped_list(&svc, user.id, &fq.to_filter()).await?;
     page(&RowsPartial {
         listings,
         total,
         filtered: fq.is_filtered(),
-        office: user.office,
     })
 }
 
@@ -278,11 +254,15 @@ async fn edit_form(
     Extension(user): Extension<CurrentUser>,
     Path(id): Path<i64>,
 ) -> Result<Response, WebError> {
-    match svc.get(user.office, id).await? {
-        Some(l) => {
-            let input = l.to_input();
-            Ok(page(&FormPage::for_row(user, &l, input, None))?.into_response())
-        }
+    match svc.get(user.id, id).await? {
+        Some(l) => Ok(page(&FormPage::new(
+            user,
+            Some(id),
+            l.number(),
+            l.to_input(),
+            None,
+        ))?
+        .into_response()),
         None => Ok(Redirect::to("/").into_response()),
     }
 }
@@ -315,7 +295,7 @@ async fn create(
     Form(form): Form<ListingForm>,
 ) -> Result<Response, WebError> {
     let input: ListingInput = form.into();
-    match svc.create(&user, input.clone(), Source::Web).await {
+    match svc.create(user.id, input.clone(), Source::Web).await {
         Ok(_) => Ok(Redirect::to("/").into_response()),
         Err(ListingsError::Invalid(msg)) => Ok((
             StatusCode::UNPROCESSABLE_ENTITY,
@@ -339,16 +319,26 @@ async fn update(
     Form(form): Form<ListingForm>,
 ) -> Result<Response, WebError> {
     let input: ListingInput = form.into();
-    match svc.update(&user, id, input.clone()).await {
+    match svc.update(user.id, id, input.clone()).await {
         Ok(_) => Ok(Redirect::to("/").into_response()),
-        Err(ListingsError::Invalid(msg)) => match svc.get(user.office, id).await? {
-            Some(l) => Ok((
+        Err(ListingsError::Invalid(msg)) => {
+            let number = svc
+                .get(user.id, id)
+                .await?
+                .map(|l| l.number())
+                .unwrap_or_default();
+            Ok((
                 StatusCode::UNPROCESSABLE_ENTITY,
-                page(&FormPage::for_row(user, &l, input, Some(msg.into())))?,
+                page(&FormPage::new(
+                    user,
+                    Some(id),
+                    number,
+                    input,
+                    Some(msg.into()),
+                ))?,
             )
-                .into_response()),
-            None => Ok(Redirect::to("/").into_response()),
-        },
+                .into_response())
+        }
         Err(e) => Err(e.into()),
     }
 }
@@ -358,7 +348,7 @@ async fn delete(
     Extension(user): Extension<CurrentUser>,
     Path(id): Path<i64>,
 ) -> Result<Redirect, WebError> {
-    svc.delete(&user, id).await?;
+    svc.delete(user.id, id).await?;
     Ok(Redirect::to("/"))
 }
 
@@ -369,7 +359,7 @@ async fn export_csv(
     Query(fq): Query<FilterQuery>,
 ) -> Result<Response, WebError> {
     // The export holds every matching row, never just the table's first page.
-    let listings = svc.list_all(user.office, &fq.to_filter()).await?;
+    let listings = svc.list_all(user.id, &fq.to_filter()).await?;
     Ok((
         [
             (header::CONTENT_TYPE, "text/csv; charset=utf-8"),
@@ -451,8 +441,6 @@ mod tests {
             listed_on: NaiveDate::from_ymd_opt(2026, 11, 13).unwrap(),
             status: "sold".into(),
             source: "web".into(),
-            added_by: 1,
-            added_by_name: String::new(),
         };
         let csv = to_csv(&[l]);
         assert!(csv.starts_with("\u{FEFF}\"م\",\"نوع العرض\""));

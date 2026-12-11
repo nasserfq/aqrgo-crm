@@ -26,7 +26,6 @@ pub async fn migrate(pool: &PgPool) -> anyhow::Result<()> {
         (whatsapp::SCHEMA, &whatsapp::MIGRATOR),
         (sites::SCHEMA, &sites::MIGRATOR),
         (push::SCHEMA, &push::MIGRATOR),
-        (teams::SCHEMA, &teams::MIGRATOR),
     ] {
         common::db::migrate_module(pool, schema, m).await?;
     }
@@ -39,7 +38,6 @@ pub struct Modules {
     pub listings: listings::ListingsService,
     pub sites: sites::web::SitesWeb,
     pub push: push::PushService,
-    pub teams: teams::web::TeamsWeb,
     pub jobs: jobs::Jobs,
     pub telegram_secret: Option<String>,
     pub whatsapp: Option<whatsapp::webhook::HookConfig>,
@@ -75,15 +73,6 @@ impl Modules {
         // New rows that arrive by message notify the owner's phones.
         let listings =
             listings::ListingsService::new(pool.clone()).with_listener(Arc::new(push.clone()));
-        // Invites are emailed through the same background job as sign-in codes.
-        let invites = Arc::new(teams::MailerInviteSender {
-            mailer: mailer::Mailer::new(jobs.clone()),
-            public_url: web_config.public_url.clone(),
-        });
-        let teams = teams::web::TeamsWeb::new(
-            teams::TeamsService::new(pool.clone(), invites),
-            &web_config.public_url,
-        );
         let sites = sites::web::SitesWeb::new(
             sites::SitesService::new(pool.clone(), listings.clone()),
             &web_config.public_url,
@@ -93,7 +82,6 @@ impl Modules {
             listings,
             sites,
             push,
-            teams,
             jobs,
             telegram_secret,
             whatsapp,
@@ -149,26 +137,8 @@ async fn delete_account(
     axum::extract::State(m): axum::extract::State<Modules>,
     axum::Extension(user): axum::Extension<common::CurrentUser>,
 ) -> axum::response::Response {
-    // An owner's office (its rows and website) goes with their account, so
-    // their agents must be removed first.
-    match m.teams.service().has_agents(user.id).await {
-        Ok(false) => {}
-        Ok(true) => {
-            return auth::api::error(
-                StatusCode::CONFLICT,
-                "في مكتبك وسطاء. أزلهم أولاً من صفحة الفريق في الموقع ثم احذف الحساب.",
-            )
-        }
-        Err(e) => {
-            tracing::error!(error = %e, user = user.id, "account deletion failed");
-            return auth::api::error(StatusCode::INTERNAL_SERVER_ERROR, "حدث خطأ، حاول مرة أخرى");
-        }
-    }
     let result: Result<(), String> = async {
         let mut tx = m.pool.begin().await.map_err(|e| e.to_string())?;
-        teams::TeamsService::forget_user_tx(&mut tx, user.id)
-            .await
-            .map_err(|e| e.to_string())?;
         push::PushService::forget_owner_tx(&mut tx, user.id)
             .await
             .map_err(|e| e.to_string())?;
@@ -301,13 +271,7 @@ pub fn router(m: &Modules) -> Router {
     let protected = listings::web::router(m.listings.clone())
         .merge(auth::web::account_router(m.auth_web.clone()))
         .merge(sites::web::settings_router(m.sites.clone()))
-        .merge(teams::web::router(m.teams.clone()))
         .layer(middleware::from_fn(no_store))
-        // Runs after sign-in: puts the person in their office.
-        .layer(middleware::from_fn_with_state(
-            m.teams.clone(),
-            teams::web::place_in_office,
-        ))
         .layer(middleware::from_fn_with_state(
             m.auth_web.clone(),
             auth::web::require_user,
@@ -317,7 +281,6 @@ pub fn router(m: &Modules) -> Router {
     // JSON API for the iOS and Android apps (bearer tokens, no cookies).
     let api = listings::api::router(m.listings.clone())
         .merge(push::api::router(m.push.clone()))
-        .merge(teams::api::router(m.teams.service().clone()))
         .merge(auth::api::account_router(m.auth_web.clone()))
         .merge(
             Router::new()
@@ -328,10 +291,6 @@ pub fn router(m: &Modules) -> Router {
                 )
                 .with_state(m.clone()),
         )
-        .layer(middleware::from_fn_with_state(
-            m.teams.clone(),
-            teams::web::place_in_office,
-        ))
         .layer(middleware::from_fn_with_state(
             m.auth_web.clone(),
             auth::api::require_token,
@@ -361,7 +320,6 @@ pub fn router(m: &Modules) -> Router {
         // Apple posts its answer from its own site; see `apple_callback_router`.
         .merge(auth::web::apple_callback_router(m.auth_web.clone()))
         .merge(sites::web::public_router(m.sites.clone()))
-        .merge(teams::web::public_router(m.teams.clone()))
         .merge(protected)
         .merge(auth::api::public_router(m.auth_web.clone()))
         .merge(api);

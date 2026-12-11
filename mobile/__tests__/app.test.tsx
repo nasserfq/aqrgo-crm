@@ -23,7 +23,7 @@ const secure = jest.requireMock('expo-secure-store').__store as Map<string, stri
 
 type Req = { method: string; path: string; body?: any; auth?: string };
 
-function row(id: number, extra: Record<string, string | number | boolean> = {}) {
+function row(id: number, extra: Record<string, string> = {}) {
   return {
     id,
     ref_no: id,
@@ -299,17 +299,4 @@ it("accepts App Review's longer demo code", async () => {
   await fireEvent.press(screen.getByTestId('verify'));
   await waitFor(() => expect(secure.get('aqrgo.token')).toBe('tok'));
   expect(requests.find((r) => r.path === '/api/v1/auth/verify')?.body.code).toBe('123456789012');
-});
-
-it("shows another agent's row read-only, and their name", async () => {
-  secure.set('aqrgo.token', 'tok');
-  secure.set('aqrgo.user', JSON.stringify({ id: 1, email: 'n@x.com', name: 'n' }));
-  rows = [row(7, { location: 'حي النرجس', added_by: 2, added_by_name: 'سالم', can_edit: false })];
-
-  await renderRouter('./src/app', { initialUrl: '/listings/7' });
-
-  expect(await screen.findByDisplayValue('حي النرجس')).toBeTruthy();
-  expect(screen.getByText('أضافه سالم، ويعدّله هو أو مالك المكتب.')).toBeTruthy();
-  expect(screen.queryByTestId('save')).toBeNull();
-  expect(screen.queryByTestId('delete')).toBeNull();
 });
