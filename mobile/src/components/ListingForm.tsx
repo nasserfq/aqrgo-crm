@@ -76,8 +76,7 @@ type Props = {
   dateHint?: string;
   error?: string | null;
   busy?: boolean;
-  /** Left out for a row someone else added in the office: shown read-only. */
-  onSave?: (input: ListingInput) => void;
+  onSave: (input: ListingInput) => void;
   onDelete?: () => void;
   /** Shown above the form, e.g. the "paste a lead" box. */
   header?: ReactNode;
@@ -95,7 +94,7 @@ export function ListingForm({ initial, dateHint, error, busy, onSave, onDelete, 
   const set = (k: keyof ListingInput, value: string) => setV((old) => ({ ...old, [k]: value }));
   const submit = () => {
     const listed_on = v.listed_on !== undefined ? normalizeDigits(v.listed_on).trim() : undefined;
-    onSave?.(listed_on !== undefined ? { ...v, listed_on } : v);
+    onSave(listed_on !== undefined ? { ...v, listed_on } : v);
   };
 
   return (
@@ -106,7 +105,6 @@ export function ListingForm({ initial, dateHint, error, busy, onSave, onDelete, 
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, gap: 20, paddingBottom: 48 }}>
         {header}
         {error ? <Note>{error}</Note> : null}
-        <View pointerEvents={onSave ? 'auto' : 'none'} style={{ gap: 20, opacity: onSave ? 1 : 0.8 }}>
         {SECTIONS.map((s) => (
           <View key={s.title} style={{ gap: 14, backgroundColor: c.surface, borderColor: c.line, borderWidth: 1, borderRadius: radius, padding: 16 }}>
             <T style={{ fontFamily: fonts.display, fontSize: 17, color: c.accentDeep }}>{s.title}</T>
@@ -151,8 +149,7 @@ export function ListingForm({ initial, dateHint, error, busy, onSave, onDelete, 
             ))}
           </View>
         </View>
-        </View>
-        {onSave ? <Button testID="save" label="حفظ" busy={busy} onPress={submit} /> : null}
+        <Button testID="save" label="حفظ" busy={busy} onPress={submit} />
         {onDelete ? <Button testID="delete" label="حذف العرض" kind="danger" disabled={busy} onPress={onDelete} /> : null}
       </ScrollView>
     </KeyboardAvoidingView>

@@ -50,7 +50,6 @@ telegram = { path = "crates/telegram" }
 whatsapp = { path = "crates/whatsapp" }
 sites = { path = "crates/sites" }
 push = { path = "crates/push" }
-teams = { path = "crates/teams" }
 
 # Lint floor from the ohmyrust skill (BeautifulRust). Every crate opts in with `[lints] workspace = true`.
 

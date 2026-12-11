@@ -90,7 +90,6 @@ dependencies = [
  "sha2 0.10.9",
  "sites",
  "sqlx",
- "teams",
  "telegram",
  "teloxide-core",
  "testkit",
@@ -4249,30 +4248,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "07dd1d452d2c3dc94a4e1c5c3c9a3cc88c2ef5926674b75881e454c4dc3a14c4"
 
 [[package]]
-name = "teams"
-version = "0.1.0"
-dependencies = [
- "askama",
- "async-trait",
- "axum",
- "axum-extra",
- "chrono",
- "common",
- "hex",
- "mailer",
- "rand 0.8.8",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "sqlx",
- "testkit",
- "thiserror",
- "time",
- "tokio",
- "tracing",
-]
-
-[[package]]
 name = "telegram"
 version = "0.1.0"
 dependencies = [
@@ -4288,7 +4263,6 @@ dependencies = [
  "serde_json",
  "sqlx",
  "subtle",
- "teams",
  "teloxide-core",
  "testkit",
  "thiserror",

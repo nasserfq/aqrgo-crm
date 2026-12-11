@@ -82,35 +82,19 @@ fn villa(location: &str, status: Status) -> ListingInput {
 async fn the_site_shows_only_the_owners_available_listings_that_are_not_hidden() {
     let (svc, listings) = services().await;
     let shown = listings
-        .create(
-            &common::CurrentUser::solo(1, "u@x.sa", "u"),
-            villa("الملقا", Status::Available),
-            Source::Web,
-        )
+        .create(1, villa("الملقا", Status::Available), Source::Web)
         .await
         .unwrap();
     let hidden = listings
-        .create(
-            &common::CurrentUser::solo(1, "u@x.sa", "u"),
-            villa("حطين", Status::Available),
-            Source::Web,
-        )
+        .create(1, villa("حطين", Status::Available), Source::Web)
         .await
         .unwrap();
     listings
-        .create(
-            &common::CurrentUser::solo(1, "u@x.sa", "u"),
-            villa("النرجس", Status::Sold),
-            Source::Web,
-        )
+        .create(1, villa("النرجس", Status::Sold), Source::Web)
         .await
         .unwrap();
     listings
-        .create(
-            &common::CurrentUser::solo(2, "u@x.sa", "u"),
-            villa("العارض", Status::Available),
-            Source::Web,
-        )
+        .create(2, villa("العارض", Status::Available), Source::Web)
         .await
         .unwrap();
     svc.save(
@@ -134,11 +118,7 @@ async fn the_site_shows_only_the_owners_available_listings_that_are_not_hidden()
 async fn the_public_never_sees_private_columns() {
     let (svc, listings) = services().await;
     listings
-        .create(
-            &common::CurrentUser::solo(1, "u@x.sa", "u"),
-            villa("الملقا", Status::Available),
-            Source::Web,
-        )
+        .create(1, villa("الملقا", Status::Available), Source::Web)
         .await
         .unwrap();
     svc.save(1, office("alnukhba")).await.unwrap();

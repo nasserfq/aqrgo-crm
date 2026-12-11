@@ -71,16 +71,7 @@ impl SitesWeb {
     }
 }
 
-/// The office's website belongs to its owner; agents go to the team page,
-/// which says who runs it.
-async fn owners_only(req: Request, next: Next) -> Response {
-    match req.extensions().get::<CurrentUser>() {
-        Some(u) if u.is_owner() => next.run(req).await,
-        _ => Redirect::to("/team").into_response(),
-    }
-}
-
-/// The office owner's settings page. Needs `common::CurrentUser` in extensions.
+/// The owner's settings page. Needs `common::CurrentUser` in extensions.
 pub fn settings_router(state: SitesWeb) -> Router {
     Router::new()
         .route("/site", get(settings_page).post(save))
@@ -90,7 +81,6 @@ pub fn settings_router(state: SitesWeb) -> Router {
                 .post(upload_logo)
                 .layer(DefaultBodyLimit::max(MAX_LOGO_BYTES + 64 * 1024)),
         )
-        .route_layer(axum::middleware::from_fn(owners_only))
         .with_state(state)
 }
 
@@ -261,7 +251,7 @@ impl SettingsPage {
         let hidden: HashSet<i64> = input.hidden_listings.iter().copied().collect();
         let choices = s
             .service
-            .available_listings(user.office)
+            .available_listings(user.id)
             .await?
             .into_iter()
             .map(|l| ListingChoice {
@@ -295,9 +285,9 @@ async fn settings_page(
     Query(q): Query<SettingsQuery>,
 ) -> Response {
     let result = async {
-        let site = s.service.get(user.office).await?;
+        let site = s.service.get(user.id).await?;
         let input = match &site {
-            Some(site) => site.to_input(s.service.hidden_listings(user.office).await?),
+            Some(site) => site.to_input(s.service.hidden_listings(user.id).await?),
             None => SiteInput {
                 company_name: user.name.clone(),
                 accent: DEFAULT_ACCENT.into(),
@@ -380,12 +370,12 @@ async fn save(
     Extension(user): Extension<CurrentUser>,
     Form(form): Form<SettingsForm>,
 ) -> Response {
-    let previously_hidden = match s.service.hidden_listings(user.office).await {
+    let previously_hidden = match s.service.hidden_listings(user.id).await {
         Ok(h) => h,
         Err(e) => return server_error(e),
     };
     let input = form.into_input(previously_hidden);
-    match s.service.save(user.office, input.clone()).await {
+    match s.service.save(user.id, input.clone()).await {
         Ok(_) => Redirect::to("/site?saved=1").into_response(),
         Err(SitesError::Invalid(msg)) => invalid(&s, user, Some(input), msg).await,
         Err(e) => server_error(e),
@@ -420,7 +410,7 @@ async fn upload_logo(
         }
     }
     let result = match upload {
-        Ok(bytes) => s.service.set_logo(user.office, bytes).await,
+        Ok(bytes) => s.service.set_logo(user.id, bytes).await,
         Err(e) => Err(e),
     };
     match result {
@@ -432,7 +422,7 @@ async fn upload_logo(
 
 /// The owner's logo for the settings preview, even before publishing.
 async fn own_logo(State(s): State<SitesWeb>, Extension(user): Extension<CurrentUser>) -> Response {
-    match s.service.own_logo(user.office).await {
+    match s.service.own_logo(user.id).await {
         Ok(Some(logo)) => private_logo_response(logo),
         Ok(None) => not_found(),
         Err(e) => server_error(e),
@@ -448,10 +438,10 @@ async fn invalid(
     msg: &'static str,
 ) -> Response {
     let page = async {
-        let site = s.service.get(user.office).await?;
+        let site = s.service.get(user.id).await?;
         let input = match (input, &site) {
             (Some(i), _) => i,
-            (None, Some(x)) => x.to_input(s.service.hidden_listings(user.office).await?),
+            (None, Some(x)) => x.to_input(s.service.hidden_listings(user.id).await?),
             (None, None) => SiteInput::default(),
         };
         SettingsPage::build(s, user, input, site.as_ref(), Banner::Error(msg.into())).await

@@ -12,7 +12,6 @@ pub fn render<T: Template>(t: &T) -> Result<String, String> {
 pub enum Nav {
     Listings,
     Site,
-    Team,
     Account,
     None,
 }

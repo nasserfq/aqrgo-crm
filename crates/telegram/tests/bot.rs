@@ -138,7 +138,6 @@ const TG_USER: i64 = 777;
 
 struct World {
     bot: Bot,
-    pool: sqlx::PgPool,
     out: Recorder,
     auth: AuthService,
     listings: ListingsService,
@@ -162,10 +161,9 @@ async fn world(ai: Option<FakeAi>) -> World {
         .unwrap();
     let owner = auth.user_for_session(&session).await.unwrap().unwrap().id;
     let extractor: Option<Arc<dyn ai::LeadExtractor>> = ai.map(|a| Arc::new(a) as _);
-    let bot = Bot::new(pool.clone(), auth.clone(), listings.clone(), extractor);
+    let bot = Bot::new(pool, auth.clone(), listings.clone(), extractor);
     World {
         bot,
-        pool,
         out: Recorder::default(),
         auth,
         listings,
@@ -174,9 +172,6 @@ async fn world(ai: Option<FakeAi>) -> World {
 }
 
 impl World {
-    fn bot_pool(&self) -> sqlx::PgPool {
-        self.pool.clone()
-    }
     async fn say(&self, text: &str) {
         let msg = Incoming::Text {
             chat_id: CHAT,
@@ -391,11 +386,7 @@ async fn last_shows_recent_rows() {
     let w = world(None).await;
     w.link().await;
     w.listings
-        .create(
-            &common::CurrentUser::solo(w.owner, "u@x.sa", "u"),
-            plot("الملقا"),
-            listings::Source::Web,
-        )
+        .create(w.owner, plot("الملقا"), listings::Source::Web)
         .await
         .unwrap();
     w.say("/last").await;
@@ -598,48 +589,5 @@ async fn someone_elses_link_does_not_move_a_linked_chat() {
             .unwrap()
             .id,
         w.owner
-    );
-}
-
-struct NoInvites(std::sync::Mutex<String>);
-#[async_trait::async_trait]
-impl teams::InviteSender for NoInvites {
-    async fn send_invite(&self, _: &str, _: &str, token: &str) -> Result<(), String> {
-        *self.0.lock().unwrap() = token.into();
-        Ok(())
-    }
-}
-
-#[tokio::test]
-async fn an_agents_lead_is_saved_in_their_office_and_marked_as_theirs() {
-    let mut w = world(Some(FakeAi(Ok(vec![plot("الملقا")])))).await;
-    let pool = w.bot_pool();
-    common::db::migrate_module(&pool, teams::SCHEMA, &teams::MIGRATOR)
-        .await
-        .unwrap();
-    let sender = Arc::new(NoInvites(std::sync::Mutex::new(String::new())));
-    let teams = teams::TeamsService::new(pool, sender.clone());
-    let session = w
-        .auth
-        .sign_in_verified_email("office@example.com", "مكتب النخبة")
-        .await
-        .unwrap();
-    let owner = w.auth.user_for_session(&session).await.unwrap().unwrap();
-    teams.invite(&owner, "nasser@example.com").await.unwrap();
-    let agent = common::CurrentUser::solo(w.owner, "nasser@example.com", "ناصر");
-    let token = sender.0.lock().unwrap().clone();
-    teams.accept(&agent, &token).await.unwrap();
-    w.bot = w.bot.clone().with_teams(teams);
-    w.link().await;
-
-    w.say("للبيع أرض بالملقا على السوم").await;
-    w.tap(&w.out.button("حفظ")).await;
-
-    assert!(w.rows().await.is_empty(), "not in the agent's own table");
-    let office = w.listings.list(owner.id, &Filter::default()).await.unwrap();
-    assert_eq!(office.len(), 1);
-    assert_eq!(
-        (office[0].added_by, office[0].added_by_name.as_str()),
-        (w.owner, "ناصر")
     );
 }
