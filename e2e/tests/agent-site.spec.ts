@@ -1,8 +1,8 @@
 // An agent builds their public website (موقعي) and a visitor opens it.
-const { test, expect } = require('@playwright/test');
-const { freshEmail, signIn, addListing, expectNoSidewaysScroll } = require('./helpers');
+import { test, expect } from './fixtures';
+import { freshEmail, signIn, addListing, expectNoSidewaysScroll } from './helpers';
 
-test('an agent publishes a site that shows their available listings, without private details', async ({ page, browser }) => {
+test('an agent publishes a site that shows their available listings, without private details', async ({ page, newPerson }) => {
   await signIn(page, freshEmail('site'));
   await addListing(page, { 'نوع العرض': 'فيلا للبيع', 'الموقع': 'حي الملقا', 'السعر': '1500000', 'بيانات البائع': 'أبو فهد 0500000001' });
   await addListing(page, { 'نوع العرض': 'أرض للبيع', 'الموقع': 'حي حطين', 'السعر': '900000' });
@@ -23,7 +23,7 @@ test('an agent publishes a site that shows their available listings, without pri
   await expect(page.locator('.ok')).toContainText('موقعك منشور');
 
   // A visitor who is not signed in.
-  const visitor = await (await browser.newContext()).newPage();
+  const visitor = await newPerson();
   // Old /s/<name> links move to the site's own address, <name>.<domain>.
   await visitor.goto(`/s/${slug}`);
   await expect(visitor).toHaveURL(new RegExp(`^http://${slug}\\.localhost:\\d+/$`));

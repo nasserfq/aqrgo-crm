@@ -1,6 +1,7 @@
 // End-to-end checks of aqrgo.com, run against the real app and database.
-const { test, expect } = require('@playwright/test');
-const { freshEmail, signIn, addListing, expectNoSidewaysScroll } = require('./helpers');
+import fs from 'node:fs';
+import { test, expect } from './fixtures';
+import { freshEmail, signIn, addListing, expectNoSidewaysScroll } from './helpers';
 
 test.describe('visitors', () => {
   test('see the landing page with a way in', async ({ page }) => {
@@ -36,7 +37,7 @@ test.describe('visitors', () => {
     await page.goto('/');
     const href = await page.locator('link[rel=stylesheet][href^="/static/app.css"]').getAttribute('href');
     expect(href).toMatch(/\/static\/app\.css\?v=\d+$/);
-    const css = await request.get(href);
+    const css = await request.get(href ?? '');
     expect(css.ok()).toBeTruthy();
     expect(css.headers()['cache-control']).toContain('immutable');
     expect(await css.text()).toContain('--accent');
@@ -107,7 +108,7 @@ test.describe('a signed-in user', () => {
       page.waitForEvent('download'),
       page.getByRole('link', { name: 'تصدير Excel' }).click(),
     ]);
-    const csv = require('fs').readFileSync(await download.path(), 'utf8');
+    const csv = fs.readFileSync(await download.path(), 'utf8');
     expect(csv).toContain('عمارة للبيع');
     expect(csv).toContain('1.2 مليون');
 
@@ -119,13 +120,13 @@ test.describe('a signed-in user', () => {
     await expect(page.locator('#rows')).not.toContainText('أرض للبيع');
   });
 
-  test('only ever sees their own listings', async ({ browser }) => {
-    const a = await (await browser.newContext()).newPage();
+  test('only ever sees their own listings', async ({ newPerson }) => {
+    const a = await newPerson();
     await signIn(a, freshEmail('owner'));
     await addListing(a, { 'نوع العرض': 'فيلا للإيجار', 'الموقع': 'النرجس' });
-    const ownUrl = await a.locator('#rows tr').first().evaluate((tr) => tr.getAttribute('onclick').match(/'(.+)'/)[1]);
+    const ownUrl = await a.locator('#rows tr').first().evaluate((tr) => tr.getAttribute('onclick')?.match(/'(.+)'/)?.[1] ?? '');
 
-    const b = await (await browser.newContext()).newPage();
+    const b = await newPerson();
     await signIn(b, freshEmail('other'));
     await expect(b.locator('#rows')).not.toContainText('فيلا للإيجار');
     // Opening someone else's listing by its address just returns you to your own table.
@@ -135,11 +136,16 @@ test.describe('a signed-in user', () => {
     await expect(b.locator('body')).not.toContainText('فيلا للإيجار');
   });
 
-  test('rejects a listing with no details', async ({ page }) => {
-    await signIn(page, freshEmail('blank'));
-    await page.getByRole('link', { name: /إضافة عرض/ }).first().click();
-    await page.getByRole('button', { name: 'حفظ' }).click();
-    await expect(page.locator('.error')).toBeVisible();
+  test.describe(() => {
+    // The form comes back with 422 Unprocessable Entity, which Chromium logs as a console error.
+    test.use({ allowedConsoleErrors: [/status of 422/] });
+
+    test('rejects a listing with no details', async ({ page }) => {
+      await signIn(page, freshEmail('blank'));
+      await page.getByRole('link', { name: /إضافة عرض/ }).first().click();
+      await page.getByRole('button', { name: 'حفظ' }).click();
+      await expect(page.locator('.error')).toBeVisible();
+    });
   });
 
   test('is told when a search finds nothing, and can clear it', async ({ page }) => {

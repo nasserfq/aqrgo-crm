@@ -9,6 +9,10 @@ Arabic RTL real estate CRM in Rust (Axum modular monolith). Read `docs/spec.md` 
 - Never compile on the server: GitHub Actions builds the image and deploys.
 - UI text is Arabic and right-to-left.
 
+## Browser QA
+
+Every PR runs the Playwright suite in `e2e/` (TypeScript, real binary + Postgres, desktop and phone). A console error, page error or 5xx fails the test (console guard in `e2e/tests/fixtures.ts`). Add or update a spec with each user-facing change, and when e2e fails follow the fix-until-green loop in `docs/agents/e2e.md`: read the trace, fix, re-run the failing tests only, never skip or loosen the guard. `.mcp.json` provides the official Playwright MCP for driving the app by hand.
+
 ## Agent skills
 
 ### Issue tracker
