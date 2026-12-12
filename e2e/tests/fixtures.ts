@@ -45,10 +45,16 @@ export const test = base.extend<GuardOptions & GuardFixtures>({
   allowedConsoleErrors: [[], { option: true }],
 
   _consoleGuard: [
-    async ({ context }, use, testInfo) => {
+    async ({ context, allowedConsoleErrors }, use, testInfo) => {
       const guard: Guard = { problems: [], contexts: [] };
       watch(context, guard);
       await use(guard);
+      // Checked in this fixture's teardown, not a module-level afterEach: a
+      // hook declared in this shared module would attach to only one spec file.
+      // A round trip to every open page delivers browser events still in
+      // flight, such as an error logged in the test's last step.
+      const pages = guard.contexts.flatMap((c) => c.pages());
+      await Promise.all(pages.map((p) => p.evaluate(() => 0).catch(() => undefined)));
       // Attach every problem so it shows in the HTML report next to the trace.
       if (guard.problems.length > 0) {
         await testInfo.attach('console-guard.json', {
@@ -56,6 +62,11 @@ export const test = base.extend<GuardOptions & GuardFixtures>({
           contentType: 'application/json',
         });
       }
+      const failures = guard.problems.filter(
+        (p) => p.kind === '5xx' || !allowedConsoleErrors.some((re) => re.test(p.text)),
+      );
+      const report = failures.map((p) => `  [${p.kind}] ${p.text}  (on ${p.url})`).join('\n');
+      expect(failures, `console guard caught ${failures.length} problem(s):\n${report}`).toEqual([]);
     },
     { auto: true },
   ],
@@ -70,19 +81,6 @@ export const test = base.extend<GuardOptions & GuardFixtures>({
     });
     await Promise.all(contexts.map((c) => c.close()));
   },
-});
-
-// Runs after each test's own steps and fixtures have used the pages.
-test.afterEach(async ({ _consoleGuard, allowedConsoleErrors }) => {
-  // A round trip to every open page delivers browser events still in flight,
-  // such as an error logged in the test's last step.
-  const pages = _consoleGuard.contexts.flatMap((c) => c.pages());
-  await Promise.all(pages.map((p) => p.evaluate(() => 0).catch(() => undefined)));
-  const failures = _consoleGuard.problems.filter(
-    (p) => p.kind === '5xx' || !allowedConsoleErrors.some((re) => re.test(p.text)),
-  );
-  const report = failures.map((p) => `  [${p.kind}] ${p.text}  (on ${p.url})`).join('\n');
-  expect(failures, `console guard caught ${failures.length} problem(s):\n${report}`).toEqual([]);
 });
 
 export { expect };
