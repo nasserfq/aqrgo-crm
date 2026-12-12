@@ -64,7 +64,8 @@ jobs:
       - run: npx jest --ci
 
   e2e:
-    # Drives the real app in Chromium at desktop and phone sizes.
+    # Drives the real app in Chromium at desktop and phone sizes. Fails on any
+    # browser console error, page error or 5xx (e2e/tests/fixtures.ts).
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -89,6 +90,8 @@ jobs:
           cache: npm
           cache-dependency-path: e2e/package-lock.json
       - run: npm ci
+        working-directory: e2e
+      - run: npx tsc --noEmit
         working-directory: e2e
       - run: npx playwright install --with-deps chromium
         working-directory: e2e

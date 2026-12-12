@@ -3,9 +3,13 @@
   "private": true,
   "description": "Browser tests that click through the AQRGO web app like a user.",
   "scripts": {
-    "test": "playwright test"
+    "test": "playwright test",
+    "typecheck": "tsc --noEmit",
+    "report": "playwright show-report report"
   },
   "devDependencies": {
-    "@playwright/test": "1.63.0"
+    "@playwright/test": "1.63.0",
+    "@types/node": "22.20.8",
+    "typescript": "6.0.3"
   }
 }

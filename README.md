@@ -40,7 +40,7 @@ Tests need a Postgres where the user can create databases:
 TEST_DATABASE_URL=postgres://postgres:postgres@localhost:5433/postgres cargo test --workspace
 ```
 
-End-to-end tests drive the real app in Chromium at desktop and phone sizes (sign-in, add/search/filter/edit/export/delete, privacy between users). They need an empty database and run in CI before every deploy:
+End-to-end tests (Playwright, TypeScript) drive the real app in Chromium at desktop and phone sizes (sign-in, add/search/filter/edit/export/delete, privacy between users, agent sites, teams). Any browser console error, page error or 5xx fails a test. They need an empty database and run in CI on every PR and before every deploy. Details and the agent fix loop: `docs/agents/e2e.md`.
 
 ```bash
 cargo build -p app
