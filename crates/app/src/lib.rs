@@ -128,6 +128,22 @@ fn asset(content_type: &'static str, body: impl IntoResponse) -> impl IntoRespon
     )
 }
 
+/// Front-end error reporting: the Sentry browser SDK set up with the
+/// server's own DSN, or an empty script while Sentry is off.
+async fn browser_telemetry() -> impl IntoResponse {
+    let js = sentry::Hub::main()
+        .client()
+        .and_then(|c| telemetry::browser_script(c.options()))
+        .unwrap_or_default();
+    (
+        [
+            (header::CONTENT_TYPE, "text/javascript; charset=utf-8"),
+            (header::CACHE_CONTROL, "public, max-age=3600"),
+        ],
+        js,
+    )
+}
+
 async fn css() -> impl IntoResponse {
     (
         [
@@ -371,6 +387,7 @@ pub fn router(m: &Modules) -> Router {
         .route("/healthz", get(|| async { "ok" }))
         .route("/static/app.css", get(css))
         .route("/static/htmx-2.0.4.js", get(htmx))
+        .route("/telemetry.js", get(browser_telemetry))
         .route(
             "/static/logo.svg",
             get(|| async { asset("image/svg+xml", LOGO_SVG) }),
