@@ -311,6 +311,22 @@ async fn htmx_is_served_from_our_own_domain_so_live_search_never_depends_on_a_cd
     assert!(js.contains("htmx"), "serves the library");
 }
 
+#[tokio::test]
+async fn pages_load_front_end_error_reporting_which_stays_empty_while_sentry_is_off() {
+    let (app, _) = app().await;
+    let (_, _, _, page) = call(&app, get("/", None)).await;
+    assert!(
+        page.contains(r#"src="/telemetry.js""#),
+        "every page loads it"
+    );
+    let (status, _, _, js) = call(&app, get("/telemetry.js", None)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        js.is_empty(),
+        "no DSN in tests, so nothing is sent anywhere"
+    );
+}
+
 fn on_host(host: &str, uri: &str) -> Request<Body> {
     Request::get(uri)
         .header(header::HOST, host)

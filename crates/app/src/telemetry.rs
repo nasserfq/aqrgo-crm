@@ -107,8 +107,64 @@ where
         .and_then(BreadcrumbLayer::new().with_filter(LevelFilter::WARN))
 }
 
+/// `@sentry/browser`, bundled down to `init()` (exposed as
+/// `window.__aqrgoSentryInit`). Rebuild after bumping the version:
+/// `npm i @sentry/browser@<v> esbuild`, an entry file with
+/// `import { init } from '@sentry/browser'; window.__aqrgoSentryInit = init;`,
+/// then `npx esbuild entry.js --bundle --minify --format=iife --target=es2018
+/// --legal-comments=none`.
+pub const BROWSER_SDK: &str = include_str!("../../common/static/sentry-browser.min.js");
+
+/// Scrubbing done in the browser before an event leaves the page, matching
+/// [`scrub_event`]: no query strings or fragments in any URL, no headers or
+/// cookies, and no console breadcrumbs (they can echo lead text).
+const BROWSER_SCRUB: &str = r#"function(u){return typeof u==="string"?u.split(/[?#]/)[0]:u}"#;
+
+/// The script every CRM page loads from `/telemetry.js`: the browser SDK plus
+/// an `init` call carrying the server's DSN, release and environment, so
+/// front-end errors land in the same Sentry project as server errors.
+/// `None` while Sentry is off, so pages then load an empty script.
+pub fn browser_script(opts: &sentry::ClientOptions) -> Option<String> {
+    // `Dsn`'s Display writes `key:@host` even without a secret key.
+    let dsn = opts.dsn.as_ref()?.to_string().replacen(":@", "@", 1);
+    let config = serde_json::json!({
+        "dsn": dsn,
+        "release": opts.release.as_deref(),
+        "environment": opts.environment.as_deref(),
+        "sendDefaultPii": false,
+    });
+    Some(format!(
+        "{BROWSER_SDK}\n(function(){{var s={BROWSER_SCRUB};var c={config};\
+c.beforeSend=function(e){{var r=e.request;if(r){{r.url=s(r.url);delete r.query_string;delete r.headers;delete r.cookies;}}return e;}};\
+c.beforeBreadcrumb=function(b){{if(b.category==='console')return null;var d=b.data;if(d){{d.url=s(d.url);d.from=s(d.from);d.to=s(d.to);}}return b;}};\
+window.__aqrgoSentryInit(c);}})();\n"
+    ))
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn browser_script_is_off_without_a_dsn() {
+        assert!(browser_script(&sentry::ClientOptions::default()).is_none());
+    }
+
+    #[test]
+    fn browser_script_reports_to_the_same_project_without_personal_data() {
+        let cfg = SentryConfig::from_env(env(&[("SENTRY_DSN", DSN), ("SENTRY_RELEASE", "abc123")]))
+            .unwrap();
+        let js = browser_script(&cfg.client_options().unwrap()).unwrap();
+        assert!(js.starts_with(BROWSER_SDK), "ships the SDK itself");
+        assert!(js.contains(r#""dsn":"https://public@o0.ingest.sentry.io/1""#));
+        assert!(js.contains(r#""release":"abc123""#));
+        assert!(js.contains(r#""environment":"production""#));
+        assert!(js.contains(r#""sendDefaultPii":false"#));
+        assert!(js.contains("delete r.query_string"), "drops query strings");
+        assert!(
+            js.contains("b.category==='console'"),
+            "drops console breadcrumbs"
+        );
+    }
+
     use std::collections::HashMap;
 
     use tracing_subscriber::layer::SubscriberExt;
