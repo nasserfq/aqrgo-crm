@@ -322,3 +322,29 @@ async fn status_counts_cover_only_the_owners_rows() {
     assert_eq!((c.all, c.available, c.reserved, c.sold), (2, 1, 1, 0));
     assert_eq!(svc.status_counts(3).await.unwrap().all, 0);
 }
+
+#[tokio::test]
+async fn the_table_reads_newest_first_one_page_at_a_time() {
+    let svc = service().await;
+    for i in 1..=7 {
+        svc.create(&solo(1), land(&format!("حي {i}")), Source::Web)
+            .await
+            .unwrap();
+    }
+    svc.create(&solo(2), land("حي آخر"), Source::Web)
+        .await
+        .unwrap();
+    let all = Filter::default();
+    let numbers = |rows: Vec<listings::Listing>| rows.iter().map(|l| l.ref_no).collect::<Vec<_>>();
+
+    assert_eq!(numbers(svc.page(1, &all, 0, 3).await.unwrap()), [7, 6, 5]);
+    assert_eq!(numbers(svc.page(1, &all, 3, 3).await.unwrap()), [4, 3, 2]);
+    assert_eq!(numbers(svc.page(1, &all, 6, 3).await.unwrap()), [1]);
+    assert!(svc.page(1, &all, 9, 3).await.unwrap().is_empty());
+
+    let one = Filter {
+        q: Some("حي 2".into()),
+        ..Default::default()
+    };
+    assert_eq!(numbers(svc.page(1, &one, 0, 3).await.unwrap()), [2]);
+}

@@ -84,8 +84,13 @@ fn owner_lock_key(owner: i64) -> i32 {
     i32::try_from(owner % i64::from(i32::MAX)).unwrap_or_default()
 }
 
-/// Most rows the table (and the app's list) shows at once.
+/// Most rows the phone app's list and the agent site read at once.
 pub const TABLE_LIMIT: i64 = 2000;
+
+/// Rows the web table draws at a time; more load as the person scrolls.
+/// A browser takes about 3 ms per row to lay the table out, so drawing all
+/// 2,000 at once took seconds.
+pub const PAGE_SIZE: i64 = 100;
 
 /// `$1` search text (ILIKE pattern), `$2` status, `$3` owner.
 const FILTER_SQL: &str = "office_id = $3
@@ -185,7 +190,20 @@ impl ListingsService {
     /// The owner's rows matching `filter`, newest first, at most
     /// [`TABLE_LIMIT`] of them (see [`Self::count`] for how many match).
     pub async fn list(&self, owner: i64, filter: &Filter) -> Result<Vec<Listing>, ListingsError> {
-        self.matching(owner, filter, Some(TABLE_LIMIT)).await
+        self.matching(owner, filter, 0, Some(TABLE_LIMIT)).await
+    }
+
+    /// One page of the owner's rows matching `filter`, newest first:
+    /// at most `limit` rows after skipping the first `offset`.
+    pub async fn page(
+        &self,
+        owner: i64,
+        filter: &Filter,
+        offset: i64,
+        limit: i64,
+    ) -> Result<Vec<Listing>, ListingsError> {
+        self.matching(owner, filter, offset.max(0), Some(limit.max(0)))
+            .await
     }
 
     /// Every row matching `filter`, with no cap (for the Excel export).
@@ -194,7 +212,7 @@ impl ListingsService {
         owner: i64,
         filter: &Filter,
     ) -> Result<Vec<Listing>, ListingsError> {
-        self.matching(owner, filter, None).await
+        self.matching(owner, filter, 0, None).await
     }
 
     /// How many of the owner's rows match `filter`.
@@ -238,6 +256,7 @@ impl ListingsService {
         &self,
         owner: i64,
         filter: &Filter,
+        offset: i64,
         limit: Option<i64>,
     ) -> Result<Vec<Listing>, ListingsError> {
         let (q, status) = filter_binds(filter);
@@ -246,7 +265,7 @@ impl ListingsService {
             "SELECT {COLUMNS} FROM listings.listings
              WHERE {FILTER_SQL}
              ORDER BY listed_on DESC, id DESC
-             LIMIT $4"
+             LIMIT $4 OFFSET $5"
         );
         let mut tx = self.office_tx(owner).await?;
         let rows = sqlx::query_as::<_, Listing>(&sql)
@@ -254,6 +273,7 @@ impl ListingsService {
             .bind(status)
             .bind(owner)
             .bind(limit)
+            .bind(offset)
             .fetch_all(&mut *tx)
             .await?;
         tx.commit().await?;
