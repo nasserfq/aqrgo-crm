@@ -606,3 +606,104 @@ async fn signed_in_forms_and_logout_refuse_cross_site_posts() {
     );
     assert_ne!(call(&app, req).await.0, StatusCode::FORBIDDEN);
 }
+
+/// Rows drawn in a table page (each opens its listing on click).
+fn table_rows(page: &str) -> usize {
+    page.matches("<tr onclick=").count()
+}
+
+#[tokio::test]
+async fn the_table_shows_the_newest_rows_and_loads_more_on_demand() {
+    let (app, inbox) = app().await;
+    let me = sign_in(&app, &inbox, "nasser@example.com").await;
+    let extra = 5;
+    let n = listings::PAGE_SIZE + extra;
+    for i in 1..=n {
+        let row = format!(
+            "offer_type={}&location={}&listed_on=2026-11-13&status=available",
+            enc("أرض للبيع"),
+            enc(&format!("حي رقم {i}"))
+        );
+        let (status, _, _, _) = call(&app, form("/listings/new", &row, Some(&me))).await;
+        assert_eq!(status, StatusCode::SEE_OTHER);
+    }
+
+    // The first page draws one page of rows, newest first, and offers the rest.
+    let (_, _, _, page) = call(&app, get("/", Some(&me))).await;
+    assert_eq!(
+        table_rows(&page),
+        usize::try_from(listings::PAGE_SIZE).unwrap()
+    );
+    assert!(page.contains(&format!("حي رقم {n}<")), "newest row shown");
+    assert!(
+        !page.contains("حي رقم 1<"),
+        "oldest row waits for load more"
+    );
+    assert!(
+        page.contains(&format!(r#"data-total="{n}""#)),
+        "the counter still knows how many rows match"
+    );
+    let more = format!(r#"hx-get="/rows?offset={}""#, listings::PAGE_SIZE);
+    assert!(page.contains(&more), "a load-more row: {page}");
+
+    // Loading more appends the rest, with no empty-table message and no further link.
+    let (status, _, _, rest) = call(
+        &app,
+        get(&format!("/rows?offset={}", listings::PAGE_SIZE), Some(&me)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(table_rows(&rest), usize::try_from(extra).unwrap());
+    assert!(rest.contains("حي رقم 1<"));
+    assert!(!rest.contains("offset="), "nothing left to load");
+    assert!(!rest.contains("class=\"empty\""));
+
+    // A search keeps its words in the load-more link.
+    let (_, _, _, found) = call(&app, get(&format!("/rows?q={}", enc("حي رقم")), Some(&me))).await;
+    assert_eq!(
+        table_rows(&found),
+        usize::try_from(listings::PAGE_SIZE).unwrap()
+    );
+    assert!(
+        found.contains(&format!(
+            "/rows?q={}&#38;offset={}",
+            "%D8%AD%D9%8A+%D8%B1%D9%82%D9%85",
+            listings::PAGE_SIZE
+        )),
+        "search kept: {found}"
+    );
+
+    // Past the end there is nothing more to draw.
+    let (_, _, _, past) = call(&app, get("/rows?offset=1000", Some(&me))).await;
+    assert_eq!(table_rows(&past), 0);
+    assert!(!past.contains("class=\"empty\""));
+}
+
+#[tokio::test]
+async fn responses_are_compressed_for_browsers_that_ask() {
+    let (app, _) = app().await;
+    for (encoding, uri) in [
+        ("gzip", "/static/app.css"),
+        ("br", "/static/app.css"),
+        ("gzip", "/"),
+        ("br", "/static/htmx-2.0.4.js"),
+    ] {
+        let req = with_header(get(uri, None), "accept-encoding", encoding);
+        let res = app.clone().oneshot(req).await.unwrap();
+        assert_eq!(res.status(), StatusCode::OK);
+        assert_eq!(
+            res.headers()
+                .get(header::CONTENT_ENCODING)
+                .map(|v| v.to_str().unwrap()),
+            Some(encoding),
+            "{uri} over {encoding}"
+        );
+    }
+    // Clients that don't ask get plain bytes.
+    let res = app
+        .clone()
+        .oneshot(get("/static/app.css", None))
+        .await
+        .unwrap();
+    assert!(res.headers().get(header::CONTENT_ENCODING).is_none());
+}

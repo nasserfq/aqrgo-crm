@@ -433,6 +433,9 @@ pub fn router(m: &Modules) -> Router {
         sites::web::subdomain,
     ))
     .layer(middleware::from_fn(security_headers))
+    // gzip or brotli for clients that ask (every browser): pages, CSS and
+    // JSON shrink 5 to 40 times, and nothing in front of us compresses.
+    .layer(tower_http::compression::CompressionLayer::new())
     .layer(tower_http::trace::TraceLayer::new_for_http())
     // Sentry: one hub per request (so breadcrumbs don't mix between users)
     // and the request's method and route on each error (headers and query strings are scrubbed).

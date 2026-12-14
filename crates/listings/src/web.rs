@@ -35,6 +35,8 @@ pub fn router(service: ListingsService) -> Router {
 struct FilterQuery {
     q: Option<String>,
     status: Option<String>,
+    /// Rows already drawn, when the table asks for the next page.
+    offset: Option<i64>,
 }
 
 impl FilterQuery {
@@ -50,6 +52,20 @@ impl FilterQuery {
         let f = self.to_filter();
         f.q.is_some() || f.status.is_some()
     }
+
+    /// Where the table's next page comes from: the same search, `offset` rows in.
+    fn next_page_url(&self, offset: i64) -> String {
+        let f = self.to_filter();
+        let mut query = form_urlencoded::Serializer::new(String::new());
+        if let Some(q) = &f.q {
+            query.append_pair("q", q);
+        }
+        if let Some(st) = f.status {
+            query.append_pair("status", st.as_str());
+        }
+        query.append_pair("offset", &offset.to_string());
+        format!("/rows?{}", query.finish())
+    }
 }
 
 #[derive(Template)]
@@ -60,6 +76,12 @@ struct IndexPage {
     listings: Vec<Listing>,
     /// Rows matching the search; more than `listings.len()` when capped.
     total: i64,
+    /// Rows drawn so far, this page included.
+    shown: i64,
+    /// The next page's address, while rows are left to draw.
+    more_url: Option<String>,
+    /// Whether this is the table's first page (the only one that can be empty).
+    first_page: bool,
     q: String,
     status: String,
     statuses: [Status; 3],
@@ -75,6 +97,9 @@ struct IndexPage {
 struct RowsPartial {
     listings: Vec<Listing>,
     total: i64,
+    shown: i64,
+    more_url: Option<String>,
+    first_page: bool,
     filtered: bool,
     office: i64,
 }
@@ -216,14 +241,17 @@ async fn index(
     Extension(user): Extension<CurrentUser>,
     Query(fq): Query<FilterQuery>,
 ) -> Result<Html<String>, WebError> {
-    let (listings, total) = capped_list(&svc, user.office, &fq.to_filter()).await?;
+    let t = table_page(&svc, user.office, &fq).await?;
     let counts = svc.status_counts(user.office).await?;
     let office = user.office;
     page(&IndexPage {
         user,
         nav: Nav::Listings,
-        listings,
-        total,
+        listings: t.listings,
+        total: t.total,
+        shown: t.shown,
+        more_url: t.more_url,
+        first_page: t.first_page,
         q: fq.q.clone().unwrap_or_default(),
         status: fq.status.clone().unwrap_or_default(),
         statuses: Status::ALL,
@@ -239,28 +267,57 @@ async fn rows(
     Extension(user): Extension<CurrentUser>,
     Query(fq): Query<FilterQuery>,
 ) -> Result<Html<String>, WebError> {
-    let (listings, total) = capped_list(&svc, user.office, &fq.to_filter()).await?;
+    let t = table_page(&svc, user.office, &fq).await?;
     page(&RowsPartial {
-        listings,
-        total,
+        listings: t.listings,
+        total: t.total,
+        shown: t.shown,
+        more_url: t.more_url,
+        first_page: t.first_page,
         filtered: fq.is_filtered(),
         office: user.office,
     })
 }
 
-/// The table's rows and how many match in all (counted only when capped).
-async fn capped_list(
+/// One page of the table, and what the page needs to offer the next one.
+struct TablePage {
+    listings: Vec<Listing>,
+    /// Rows matching the search, in all.
+    total: i64,
+    /// Rows drawn once this page is in.
+    shown: i64,
+    more_url: Option<String>,
+    first_page: bool,
+}
+
+/// The rows after `fq.offset`, [`crate::PAGE_SIZE`] at most. Matching rows
+/// are counted only when some are left over.
+async fn table_page(
     svc: &ListingsService,
     owner: i64,
-    filter: &crate::Filter,
-) -> Result<(Vec<Listing>, i64), WebError> {
-    let listings = svc.list(owner, filter).await?;
-    let total = if (listings.len() as i64) < crate::TABLE_LIMIT {
-        listings.len() as i64
+    fq: &FilterQuery,
+) -> Result<TablePage, WebError> {
+    let filter = fq.to_filter();
+    let offset = fq.offset.unwrap_or(0).max(0);
+    // One row past the page says whether there is a next one.
+    let mut listings = svc
+        .page(owner, &filter, offset, crate::PAGE_SIZE + 1)
+        .await?;
+    let more = i64::try_from(listings.len()).unwrap_or(i64::MAX) > crate::PAGE_SIZE;
+    listings.truncate(usize::try_from(crate::PAGE_SIZE).unwrap_or(usize::MAX));
+    let shown = offset + i64::try_from(listings.len()).unwrap_or(i64::MAX);
+    let total = if more {
+        svc.count(owner, &filter).await?
     } else {
-        svc.count(owner, filter).await?
+        shown
     };
-    Ok((listings, total))
+    Ok(TablePage {
+        listings,
+        total,
+        shown,
+        more_url: more.then(|| fq.next_page_url(shown)),
+        first_page: offset == 0,
+    })
 }
 
 async fn new_form(Extension(user): Extension<CurrentUser>) -> Result<Html<String>, WebError> {

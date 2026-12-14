@@ -16,7 +16,7 @@ pub use model::{
 };
 pub use service::{
     enter_office, leave_office, Filter, ListingListener, ListingsError, ListingsService,
-    StatusCounts, TABLE_LIMIT,
+    StatusCounts, PAGE_SIZE, TABLE_LIMIT,
 };
 
 pub const SCHEMA: &str = "listings";

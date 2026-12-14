@@ -508,6 +508,8 @@ input[type=search]::-webkit-search-cancel-button { cursor: pointer; }
   .listings td.date bdi { margin: 0 10px; }
   .listings tr.empty { display: block; padding: 0; }
   .listings tr.empty td { display: block; padding: 40px 18px; }
+  .listings tbody tr.more { display: block; padding: 14px; text-align: center; }
+  .listings tr.more td { display: block; }
   .table-tip { display: none; }
 }
 
@@ -970,3 +972,11 @@ td.status .by { display: block; margin-top: 4px; font-size: .75rem; color: var(-
 .btn.small { padding: 6px 12px; font-size: .85rem; }
 .who-name .who-office { display: block; font-size: .75rem; color: var(--muted); text-decoration: none; }
 .who-name .who-office:hover { text-decoration: underline; }
+
+/* The table's last row while more rows are left: draws the next page when
+   scrolled into view, or when its button is pressed. */
+.grid tbody tr.more { cursor: default; animation: none; }
+.grid tbody tr.more:hover { background: var(--surface); box-shadow: none; }
+.grid tr.more td { text-align: center; color: var(--muted); padding: 16px; }
+.grid tr.more .more-note { margin-inline-end: 12px; }
+.grid tr.more .btn.htmx-request { opacity: .6; }

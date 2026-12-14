@@ -26,7 +26,7 @@ sha2 = "0.10"
 hex = "0.4"
 subtle = "2"
 axum-extra = { version = "0.10", features = ["cookie"] }
-tower-http = { version = "0.6", features = ["trace"] }
+tower-http = { version = "0.6", features = ["trace", "compression-gzip", "compression-br"] }
 aws-config = { version = "1", features = ["behavior-version-latest"] }
 # Without the SDKs' legacy "rustls" feature (old rustls 0.21 / hyper 0.14 stack
 # with open advisories); the default HTTPS client (rustls 0.23) is what they use.
