@@ -70,6 +70,9 @@ function reply(status: number, body?: unknown) {
 beforeEach(() => {
   mockTapped = null;
   secure.clear();
+  // Most tests start past the first-run intro and setup; the onboarding tests clear these.
+  secure.set('aqrgo.intro', '1');
+  secure.set('aqrgo.setup', 'asked');
   requests = [];
   rows = [row(1)];
   telegramLinked = false;
@@ -340,7 +343,55 @@ it('switches to another office from the account screen', async () => {
   await renderRouter('./src/app', { initialUrl: '/account' });
 
   expect(await screen.findByText('مكتب nasser')).toBeTruthy();
-  fireEvent.press(await screen.findByTestId('office-9'));
+  await fireEvent.press(await screen.findByTestId('office-9'));
   expect(await screen.findByText('مكتب النخبة')).toBeTruthy();
   expect(requests.some((r) => r.path === '/api/v1/offices/9/switch' && r.method === 'POST')).toBe(true);
+});
+
+it('shows the intro once on a new phone, then sign-in', async () => {
+  secure.delete('aqrgo.intro');
+  await renderRouter('./src/app', { initialUrl: '/' });
+
+  // The logo builds itself, then the three slides.
+  expect(await screen.findByTestId('intro-splash')).toBeTruthy();
+  expect(await screen.findByTestId('intro', {}, { timeout: 4000 })).toBeTruthy();
+  expect(screen.getByText('الصق العرض.', { exact: false })).toBeTruthy();
+  await fireEvent.press(screen.getByTestId('intro-next'));
+  expect(await screen.findByText('أرسله للبوت.', { exact: false })).toBeTruthy();
+  await fireEvent.press(screen.getByTestId('intro-next'));
+  expect(await screen.findByText('كل عرض بحالته.', { exact: false })).toBeTruthy();
+  await fireEvent.press(screen.getByTestId('intro-next'));
+
+  expect(await screen.findByTestId('email')).toBeTruthy();
+  await waitFor(() => expect(secure.get('aqrgo.intro')).toBe('1'));
+});
+
+it('walks a new, empty account through notifications and its first listing', async () => {
+  secure.delete('aqrgo.setup');
+  secure.set('aqrgo.token', 'tok');
+  secure.set('aqrgo.user', JSON.stringify({ id: 1, email: 'n@x.com', name: 'n' }));
+  rows = [];
+
+  await renderRouter('./src/app', { initialUrl: '/' });
+  expect(await screen.findByTestId('setup-push')).toBeTruthy();
+  await fireEvent.press(screen.getByTestId('setup-later'));
+
+  expect(await screen.findByTestId('setup-first')).toBeTruthy();
+  expect(await screen.findByTestId('setup-telegram')).toBeTruthy();
+  expect(screen.queryByTestId('setup-whatsapp')).toBeNull(); // not configured on this server
+  await fireEvent.press(screen.getByTestId('setup-paste'));
+
+  expect(await screen.findByTestId('paste')).toBeTruthy();
+  expect(secure.get('aqrgo.setup')).toBe('later');
+});
+
+it('skips the setup for an account that already has listings', async () => {
+  secure.delete('aqrgo.setup');
+  secure.set('aqrgo.token', 'tok');
+  secure.set('aqrgo.user', JSON.stringify({ id: 1, email: 'n@x.com', name: 'n' }));
+
+  await renderRouter('./src/app', { initialUrl: '/' });
+  expect(await screen.findByTestId('listing-1')).toBeTruthy();
+  await waitFor(() => expect(secure.get('aqrgo.setup')).toBe('asked'));
+  expect(screen.queryByTestId('setup-push')).toBeNull();
 });

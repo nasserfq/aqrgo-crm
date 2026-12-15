@@ -18,6 +18,8 @@ import {
 } from '../lib/social';
 import { fonts, useColors } from '../lib/theme';
 import { LiquidBox } from '../components/Liquid';
+import { Intro } from '../components/Intro';
+import { introSeen, markIntroSeen } from '../lib/onboarding';
 
 export default function Login() {
   const { api, signIn } = useSession();
@@ -35,6 +37,16 @@ export default function Login() {
   const [error, setError] = useState<string | null>(null);
   const [google, setGoogle] = useState(false);
   const [apple, setApple] = useState(false);
+
+  // First open on this phone: the intro, then sign-in.
+  const [intro, setIntro] = useState<boolean | null>(null);
+  useEffect(() => {
+    let live = true;
+    introSeen().then((seen) => live && setIntro(!seen));
+    return () => {
+      live = false;
+    };
+  }, []);
 
   useEffect(() => {
     api.authOptions().then((o) => setGoogle(o.google), () => setGoogle(false));
@@ -91,6 +103,18 @@ export default function Login() {
       await signIn(token, user);
     });
   };
+
+  if (intro === null) return <View style={{ flex: 1, backgroundColor: c.bg }} />;
+  if (intro) {
+    return (
+      <Intro
+        onDone={() => {
+          setIntro(false);
+          void markIntroSeen();
+        }}
+      />
+    );
+  }
 
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: c.bg }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
