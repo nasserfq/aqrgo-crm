@@ -12,6 +12,7 @@ import { useEffect, useState } from 'react';
 import { AppState, I18nManager, Platform } from 'react-native';
 
 import { registerForPush, useOpenTappedNotification } from '../lib/notifications';
+import { setupChoice } from '../lib/onboarding';
 import { SessionProvider, useSession } from '../lib/session';
 import { fonts, useColors } from '../lib/theme';
 
@@ -42,8 +43,13 @@ function Screens() {
     if (!user) queryClient.clear();
   }, [user, queryClient]);
   // Signed in: this phone gets a notification for each new lead from Telegram.
+  // We only ask once the person has seen why (the setup's notifications step);
+  // if they chose "not now" there, we don't ask on every launch.
   useEffect(() => {
-    if (user) registerForPush(api).catch(() => {});
+    if (!user) return;
+    setupChoice()
+      .then((choice) => (choice === 'asked' ? registerForPush(api) : undefined))
+      .catch(() => {});
   }, [user, api]);
   useOpenTappedNotification(!!user && ready);
   const [fontsLoaded, fontError] = useFonts({
@@ -79,6 +85,7 @@ function Screens() {
           <Stack.Screen name="listings/new" options={{ title: 'إضافة عرض', presentation: 'modal' }} />
           <Stack.Screen name="listings/[id]" options={{ title: 'تعديل العرض' }} />
           <Stack.Screen name="account" options={{ title: 'حسابي' }} />
+          <Stack.Screen name="start" options={{ headerShown: false, presentation: 'fullScreenModal', gestureEnabled: false }} />
         </Stack.Protected>
       </Stack>
     </>
