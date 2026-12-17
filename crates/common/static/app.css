@@ -824,12 +824,12 @@ body.js [data-r]:not(.in) { opacity: 0; transform: translateY(34px); filter: blu
 .ltab tr.hot td { background: var(--soft); }
 .ltab tr.hot td:first-child { border-start-start-radius: 10px; border-end-start-radius: 10px; }
 .ltab tr.hot td:last-child { border-start-end-radius: 10px; border-end-end-radius: 10px; }
-.lfband { padding: 8px 0 clamp(56px, 8vw, 96px); }
+.lfband { padding: 8px 0 clamp(56px, 8vw, 96px); text-align: center; }
 .lfband .lfacts { margin-top: 0; }
 @media (max-width: 700px) {
   .lscene.scrub { height: 290vh; }
   .lcopy { padding-block: 72px 40px; }
-  .lmsg { inset-inline: 16px; width: auto; top: auto; bottom: 9vh; margin-top: 0; }
+  .lmsg { inset-inline: 16px; width: auto; top: auto; bottom: max(96px, 13vh); margin-top: 0; }
   .ltab { margin-top: -130px; }
   .ltab th:nth-child(3), .ltab td:nth-child(3) { display: none; }
 }

@@ -277,7 +277,7 @@
       var drift = (1 - climb) * 10;
       ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
       ctx.fillStyle = pal.street; ctx.fillRect(0, 0, W, H);
-      ctx.translate(W / 2, H * (.5 + .04 * (1 - climb))); ctx.rotate(rot); ctx.scale(z, z); ctx.translate(-cx0 + drift, -cy0);
+      ctx.translate(W / 2, H * (W < 700 ? .34 + .16 * climb : .5 + .04 * (1 - climb))); ctx.rotate(rot); ctx.scale(z, z); ctx.translate(-cx0 + drift, -cy0);
       var reach = Math.hypot(W, H) / z / 2 + 40;
       ctx.lineWidth = 1 / z; ctx.strokeStyle = pal.edge;
       var lab = [];
@@ -300,7 +300,8 @@
       var m = ctx.getTransform();
       ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
       ctx.font = "500 12px 'IBM Plex Sans Arabic', system-ui, sans-serif"; ctx.direction = "rtl"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-      var fade = scrub ? 1 - seg(p, .74, .82) : 0;
+      // Phones have no room for labels beside the big words, so they go first there.
+      var fade = !scrub ? 0 : W < 700 ? 1 - seg(p, .43, .47) : 1 - seg(p, .74, .82);
       lab.forEach(function (l) {
         var q = l[0], pt = new DOMPoint(q.x + PW / 2, q.y - 4).matrixTransform(m);
         var x = pt.x / DPR, y = pt.y / DPR - 14, tw = ctx.measureText(q.label).width + 18;
