@@ -30,13 +30,13 @@
  <div class="lstick">
   <canvas class="lmap" id="lmap" aria-hidden="true"></canvas>
   <div class="lveil" aria-hidden="true"></div>
-  <div class="lwrap lcopy" id="lcopy">
+  <div class="lwrap lhcopy" id="lcopy">
    <span class="ltag lrise" style="--dl:.1s"><b>جديد</b> أرسل العرض على واتساب أو تيليجرام</span>
    <h1 id="lh1">حوّل رسالة الوسيط.. ونرتّبها لك في جدولك.</h1>
    <p class="llead lrise">الصق العرض كما وصلك. الذكاء الاصطناعي يطلع الحي والمخطط والقطعة والمساحة والسعر في أعمدة، وأنت تراجع وتأكد بضغطة.</p>
    <form class="ltry lrise" style="--dl:1.05s" action="/login" method="get">
     <label class="sr-only" for="ltryin">الصق رسالة عرض عقاري</label>
-    <input id="ltryin" autocomplete="off" placeholder="للبيع أرض في الملقا، مخطط 2456، 625م">
+    <input id="ltryin" autocomplete="off" placeholder="أرض بالملقا، مخطط 2456، 625م">
     <button class="btn cta" type="submit">جرّبها <svg width="16" height="16" aria-hidden="true"><use href="#i-arr"/></svg></button>
    </form>
    <a class="lcue lrise" style="--dl:1.4s" href="#lfacts"><span>مرّر وشوف الرسالة تنزل في مكانها</span><i aria-hidden="true"></i></a>
@@ -198,7 +198,7 @@
   window.addEventListener("scroll", onScroll, { passive: true }); onScroll();
 
   // Sample leads type themselves into the hero field.
-  var samples = ["للبيع أرض في الملقا، مخطط 2456، 625م…", "فيلا للبيع بالنرجس، شارع 15، السعر 1.9 مليون…", "عمارة في الخليج، 900م، على السوم…"];
+  var samples = window.matchMedia("(max-width: 480px)").matches ? ["أرض بالملقا، 625م…", "فيلا بالنرجس، 1.9 مليون…", "عمارة بالخليج، 900م…"] : ["للبيع أرض في الملقا، مخطط 2456، 625م…", "فيلا للبيع بالنرجس، شارع 15، السعر 1.9 مليون…", "عمارة في الخليج، 900م، على السوم…"];
   var tin = $("#ltryin");
   if (!RM) {
     var si = 0, ci = 0, del = false;
