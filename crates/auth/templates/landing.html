@@ -26,22 +26,43 @@
 {% endblock %}
 
 {% block content %}
-<section class="lhero">
- <div class="aura" aria-hidden="true"><i class="b1"></i><i class="b2"></i><i class="b3"></i></div>
- <svg class="giant" viewBox="0 0 58 58" aria-hidden="true" id="giant"></svg>
+<section class="lscene" id="lscene">
+ <div class="lstick">
+  <canvas class="lmap" id="lmap" aria-hidden="true"></canvas>
+  <div class="lveil" aria-hidden="true"></div>
+  <div class="lwrap lcopy" id="lcopy">
+   <span class="ltag lrise" style="--dl:.1s"><b>جديد</b> أرسل العرض على واتساب أو تيليجرام</span>
+   <h1 id="lh1">حوّل رسالة الوسيط.. ونرتّبها لك في جدولك.</h1>
+   <p class="llead lrise">الصق العرض كما وصلك. الذكاء الاصطناعي يطلع الحي والمخطط والقطعة والمساحة والسعر في أعمدة، وأنت تراجع وتأكد بضغطة.</p>
+   <form class="ltry lrise" style="--dl:1.05s" action="/login" method="get">
+    <label class="sr-only" for="ltryin">الصق رسالة عرض عقاري</label>
+    <input id="ltryin" autocomplete="off" placeholder="للبيع أرض في الملقا، مخطط 2456، 625م">
+    <button class="btn cta" type="submit">جرّبها <svg width="16" height="16" aria-hidden="true"><use href="#i-arr"/></svg></button>
+   </form>
+   <a class="lcue lrise" style="--dl:1.4s" href="#lfacts"><span>مرّر وشوف الرسالة تنزل في مكانها</span><i aria-hidden="true"></i></a>
+  </div>
+  <div class="lmsg" id="lmsg" aria-hidden="true">
+   <div class="chat-h">{% include "logo_mark.html" %}<div><b>رسالة من قروب الوسطاء</b><small>الحين</small></div></div>
+   <p class="bub">للبيع أرض في حي <b data-f>الملقا</b><br>مخطط <b data-f>2456</b> قطعة <b data-f>12</b><br>المساحة <b data-f>625م</b> شمالية<br>السعر <b data-f>2,450,000</b></p>
+   <p class="lgot"><svg width="16" height="16" aria-hidden="true"><use href="#i-bolt"/></svg><span>طلعنا 5 حقول من الرسالة</span></p>
+  </div>
+  <p class="lsay" id="lsay"><span>كل رسالة في القروب</span><span>قطعة لها مكان</span><span>وصف في جدولك.</span></p>
+  <div class="ltab" id="ltab" aria-hidden="true">
+   <table class="mini"><thead><tr><th>العرض</th><th>الحي</th><th>المساحة</th><th>الحالة</th></tr></thead>
+   <tbody><tr class="hot"><td>أرض للبيع</td><td>الملقا</td><td>625 م²</td><td><span class="pill available">متاح</span></td></tr>
+   <tr><td>فيلا للبيع</td><td>النرجس</td><td>360 م²</td><td><span class="pill reserved">محجوز</span></td></tr>
+   <tr><td>أرض للبيع</td><td>حطين</td><td>450 م²</td><td><span class="pill available">متاح</span></td></tr>
+   <tr><td>عمارة</td><td>الخليج</td><td>900 م²</td><td><span class="pill sold">مباع</span></td></tr></tbody></table>
+  </div>
+ </div>
+</section>
+
+<section class="lfband" id="lfacts">
  <div class="lwrap">
-  <span class="ltag lrise" style="--dl:.1s"><b>جديد</b> أرسل العرض على واتساب أو تيليجرام</span>
-  <h1 id="lh1">حوّل رسالة الوسيط.. ونرتّبها لك في جدولك.</h1>
-  <p class="llead lrise">الصق العرض كما وصلك. الذكاء الاصطناعي يطلع الحي والمخطط والقطعة والمساحة والسعر في أعمدة، وأنت تراجع وتأكد بضغطة.</p>
-  <form class="ltry lrise" style="--dl:1.05s" action="/login" method="get">
-   <label class="sr-only" for="ltryin">الصق رسالة عرض عقاري</label>
-   <input id="ltryin" autocomplete="off" placeholder="للبيع أرض في الملقا، مخطط 2456، 625م">
-   <button class="btn cta" type="submit">جرّبها <svg width="16" height="16" aria-hidden="true"><use href="#i-arr"/></svg></button>
-  </form>
   <div class="lfacts">
-   <div class="lfact lrise" style="--dl:1.2s"><div class="lico"><svg aria-hidden="true"><use href="#i-bolt"/></svg></div><h3>من رسالة إلى صف</h3><p>بدون نماذج ولا خانات تعبيها.</p></div>
-   <div class="lfact lrise" style="--dl:1.3s"><div class="lico" style="--hd:1s"><svg aria-hidden="true"><use href="#i-chat"/></svg></div><h3>واتساب وتيليجرام</h3><p>أعد توجيه الرسالة للبوت وخلاص.</p></div>
-   <div class="lfact lrise" style="--dl:1.4s"><div class="lico" style="--hd:2s"><svg aria-hidden="true"><use href="#i-shield"/></svg></div><h3>جدولك لك وحدك</h3><p>كل حساب يشوف عروضه فقط.</p></div>
+   <div class="lfact" data-r><div class="lico"><svg aria-hidden="true"><use href="#i-bolt"/></svg></div><h3>من رسالة إلى صف</h3><p>بدون نماذج ولا خانات تعبيها.</p></div>
+   <div class="lfact" data-r style="--s:1"><div class="lico" style="--hd:1s"><svg aria-hidden="true"><use href="#i-chat"/></svg></div><h3>واتساب وتيليجرام</h3><p>أعد توجيه الرسالة للبوت وخلاص.</p></div>
+   <div class="lfact" data-r style="--s:2"><div class="lico" style="--hd:2s"><svg aria-hidden="true"><use href="#i-shield"/></svg></div><h3>جدولك لك وحدك</h3><p>كل حساب يشوف عروضه فقط.</p></div>
   </div>
  </div>
 </section>
@@ -167,10 +188,6 @@
   document.body.classList.remove("no-js");
   document.body.classList.add("js");
 
-  // The logo's squares, large and faint behind the hero, falling into place.
-  var sq = [[24,0,"#c3b1f6"],[12,12,"#a68bef"],[24,12,"#a68bef"],[36,12,"#a68bef"],[0,24,"#6c4fd8"],[12,24,"#6c4fd8"],[24,24,"#6c4fd8"],[36,24,"#6c4fd8"],[48,24,"#6c4fd8"],[0,36,"#4f37b0"],[12,36,"#4f37b0"],[36,36,"#4f37b0"],[48,36,"#4f37b0"],[0,48,"#34237a"],[12,48,"#34237a"],[36,48,"#34237a"],[48,48,"#34237a"]];
-  $("#giant").innerHTML = sq.map(function (s, i) { return '<rect x="' + s[0] + '" y="' + s[1] + '" width="10" height="10" rx="1.5" fill="' + s[2] + '" style="--i:' + i + '"/>'; }).join("");
-
   // Headline words blur in one by one.
   var h = $("#lh1");
   h.innerHTML = h.textContent.split(" ").map(function (w, i) { return '<span class="w" style="--d:' + i + '">' + esc(w) + "</span>"; }).join(" ");
@@ -194,6 +211,157 @@
       else { del = false; si = (si + 1) % samples.length; setTimeout(tick, 300); }
     })();
   }
+
+  // The hero scene: an aerial plot map. Scrolling climbs the camera from one plot
+  // (the one in the broker's message) to the whole subdivision, lighting each offer,
+  // then the offers settle into the table. Canvas only, no media files.
+  (function () {
+    var sec = $("#lscene"), cv = $("#lmap");
+    if (!sec || !cv || !cv.getContext) return;
+    var ctx = cv.getContext("2d"), veil = sec.querySelector(".lveil"), copy = $("#lcopy"), msg = $("#lmsg"), say = $("#lsay"), tab = $("#ltab");
+    var fields = $$("#lmsg [data-f]"), lines = say ? Array.prototype.slice.call(say.children) : [], rows = $$("#ltab tbody tr");
+    var scrub = !RM;
+    if (scrub) sec.classList.add("scrub");
+    var cl = function (x) { return x < 0 ? 0 : x > 1 ? 1 : x; };
+    var seg = function (p, a, b) { return cl((p - a) / (b - a)); };
+    var eo = function (t) { return 1 - Math.pow(1 - t, 3); };
+    var eio = function (t) { return t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; };
+
+    // The subdivision: blocks of 2 x 6 plots between streets, a wide avenue through the middle.
+    var PW = 26, PH = 32, GAP = 3, BW = 6 * (PW + GAP) - GAP, BH = 2 * (PH + GAP) - GAP, ST = 18, AV = 40;
+    var plots = [], target = null;
+    for (var by = -5; by <= 5; by++) for (var bx = -4; bx <= 4; bx++) {
+      var ox = bx * (BW + ST) + (bx > 0 ? AV - ST : 0) - BW / 2, oy = by * (BH + ST) - BH / 2;
+      for (var r = 0; r < 2; r++) for (var c = 0; c < 6; c++) {
+        var pl = { x: ox + c * (PW + GAP), y: oy + r * (PH + GAP), lit: -1, label: "" };
+        if (bx === 0 && by === 0 && r === 0 && c === 2) target = pl;
+        plots.push(pl);
+      }
+    }
+    // Offers that light up as the camera climbs: [block x, block y, row, col, label, when].
+    var OFF = [[0,0,0,2,"الملقا · 625 م²",.30],[1,-1,1,3,"النرجس · 360 م²",.44],[-2,1,0,1,"حطين · 450 م²",.49],[2,2,1,4,"الخليج · 900 م²",.54],[-1,-2,0,4,"الياسمين · 500 م²",.58],[-3,-1,1,0,"العارض · 312 م²",.61],[3,-3,0,2,"القيروان · 400 م²",.64],[-2,3,1,5,"الرمال · 750 م²",.66],[1,3,0,0,"المونسية · 420 م²",.68],[-4,2,0,3,"",.70],[4,0,1,1,"",.71],[2,-4,1,5,"",.72],[-1,4,0,2,"",.73],[3,4,0,4,"",.74]];
+    OFF.forEach(function (o) {
+      var idx = ((o[1] + 5) * 9 + (o[0] + 4)) * 12 + o[2] * 6 + o[3], pl = plots[idx];
+      if (pl) { pl.lit = o[5]; pl.label = o[4]; }
+    });
+    // A scatter of more offers for the wide shot, picked the same way every load.
+    for (var k = 0, seed = 7; k < 26; k++) {
+      seed = (seed * 9301 + 49297) % 233280;
+      var pk = plots[seed % plots.length];
+      if (pk.lit < 0) pk.lit = .66 + (k / 26) * .12;
+    }
+    var cx0 = target.x + PW / 2, cy0 = target.y + PH / 2;
+
+    var W = 0, H = 0, DPR = 1, pal = null;
+    function palette() {
+      var bg = getComputedStyle(document.body).getPropertyValue("--void").trim() || "#fbfaff";
+      var dark = /^#(0|1)/.test(bg);
+      pal = dark
+        ? { bg: bg, street: "#151029", plot: "#1c1631", edge: "rgba(195,177,246,.14)", lit: "#8b6ff0", lit2: "#c3b1f6", glow: "rgba(139,111,240,.30)", tag: "#241c40", tagInk: "#ece8f8" }
+        : { bg: bg, street: "#ebe6fa", plot: "#ffffff", edge: "rgba(108,79,216,.16)", lit: "#6c4fd8", lit2: "#a68bef", glow: "rgba(108,79,216,.20)", tag: "#ffffff", tagInk: "#1b1530" };
+    }
+    function size() {
+      DPR = Math.min(2, window.devicePixelRatio || 1);
+      W = cv.clientWidth; H = cv.clientHeight;
+      cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+      palette(); dirty = true;
+    }
+    function rr(x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+
+    // p: scroll progress 0..1, intro: load settle 0..1
+    function draw(p, intro) {
+      var climb = eio(seg(p, .04, .78));
+      var base = Math.min(W, H) / 320;
+      var z = base * (2.4 - 1.95 * climb) * (1 + .12 * (1 - intro));
+      var rot = (-14 + 14 * climb) * Math.PI / 180;
+      var drift = (1 - climb) * 10;
+      ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+      ctx.fillStyle = pal.street; ctx.fillRect(0, 0, W, H);
+      ctx.translate(W / 2, H * (.5 + .04 * (1 - climb))); ctx.rotate(rot); ctx.scale(z, z); ctx.translate(-cx0 + drift, -cy0);
+      var reach = Math.hypot(W, H) / z / 2 + 40;
+      ctx.lineWidth = 1 / z; ctx.strokeStyle = pal.edge;
+      var lab = [];
+      for (var i = 0; i < plots.length; i++) {
+        var q = plots[i];
+        if (Math.abs(q.x - cx0) > reach || Math.abs(q.y - cy0) > reach) continue;
+        var on = q.lit >= 0 ? eo(seg(p, q.lit, q.lit + .06)) : 0;
+        rr(q.x, q.y, PW, PH, 3);
+        ctx.globalAlpha = intro; ctx.fillStyle = pal.plot; ctx.fill(); ctx.stroke();
+        if (on > 0) {
+          ctx.globalAlpha = on * intro;
+          ctx.fillStyle = pal.glow; rr(q.x - 6, q.y - 6, PW + 12, PH + 12, 9); ctx.fill();
+          var g = ctx.createLinearGradient(q.x, q.y, q.x + PW, q.y + PH); g.addColorStop(0, pal.lit2); g.addColorStop(1, pal.lit);
+          ctx.fillStyle = g; rr(q.x, q.y, PW, PH, 3); ctx.fill();
+          if (q.label) lab.push([q, on]);
+        }
+      }
+      ctx.globalAlpha = 1;
+      // Labels are drawn upright in screen space so the Arabic stays readable.
+      var m = ctx.getTransform();
+      ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+      ctx.font = "500 12px 'IBM Plex Sans Arabic', system-ui, sans-serif"; ctx.direction = "rtl"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      var fade = scrub ? 1 - seg(p, .74, .82) : 0;
+      lab.forEach(function (l) {
+        var q = l[0], pt = new DOMPoint(q.x + PW / 2, q.y - 4).matrixTransform(m);
+        var x = pt.x / DPR, y = pt.y / DPR - 14, tw = ctx.measureText(q.label).width + 18;
+        ctx.globalAlpha = l[1] * fade;
+        ctx.fillStyle = pal.tag; rr(x - tw / 2, y - 12, tw, 24, 12); ctx.fill();
+        ctx.strokeStyle = pal.edge; ctx.lineWidth = 1; ctx.stroke();
+        ctx.fillStyle = pal.tagInk; ctx.fillText(q.label, x, y + 1);
+      });
+      ctx.globalAlpha = 1;
+    }
+
+    function setO(el, o, y, extra) {
+      if (!el) return;
+      el.style.opacity = o.toFixed(3);
+      el.style.transform = "translate3d(0," + y.toFixed(1) + "px,0)" + (extra || "");
+      el.style.visibility = o < .01 ? "hidden" : "visible";
+    }
+    function overlay(p) {
+      var a = eo(seg(p, .02, .16));
+      setO(copy, 1 - a, -60 * a);
+      if (veil) veil.style.opacity = (1 - .75 * a).toFixed(3);
+      var mi = eo(seg(p, .1, .2)), mo = seg(p, .4, .48);
+      setO(msg, mi * (1 - mo), 30 * (1 - mi) - 40 * mo, " scale(" + (1 - .08 * mo).toFixed(3) + ")");
+      fields.forEach(function (f, i) { f.classList.toggle("on", p > .2 + i * .028); });
+      if (msg) msg.classList.toggle("got", p > .34);
+      lines.forEach(function (ln, i) {
+        var li = eo(seg(p, .47 + i * .035, .55 + i * .035)), lo = seg(p, .7, .76);
+        setO(ln, li * (1 - lo), 40 * (1 - li) - 30 * lo);
+      });
+      var ti = eo(seg(p, .78, .88));
+      setO(tab, ti, 60 * (1 - ti));
+      rows.forEach(function (r, i) { var ri = eo(seg(p, .8 + i * .025, .86 + i * .025)); r.style.opacity = ri.toFixed(3); r.style.transform = "translateX(" + (-24 * (1 - ri)).toFixed(1) + "px)"; });
+    }
+
+    var dirty = true, cur = 0, want = 0, t0 = performance.now(), intro = scrub ? 0 : 1, raf = 0, visible = true;
+    function progress() {
+      if (!scrub) return .6;
+      var r = sec.getBoundingClientRect(), span = sec.offsetHeight - window.innerHeight;
+      return span > 0 ? cl(-r.top / span) : 0;
+    }
+    function frame(now) {
+      raf = 0;
+      if (scrub) {
+        intro = cl((now - t0) / 1600); intro = eo(intro);
+        want = progress();
+        cur += (want - cur) * .14;
+        if (Math.abs(want - cur) < .0005) cur = want;
+      } else { cur = .6; intro = 1; }
+      if (visible) { draw(cur, intro); if (scrub) overlay(cur); }
+      if (scrub && (intro < 1 || cur !== want)) raf = requestAnimationFrame(frame);
+    }
+    function kick() { if (!raf) raf = requestAnimationFrame(frame); }
+    size();
+    new ResizeObserver(function () { size(); kick(); }).observe(cv);
+    window.addEventListener("scroll", kick, { passive: true });
+    var visObs = new IntersectionObserver(function (es) { visible = es[0].isIntersecting; if (visible) kick(); });
+    visObs.observe(sec);
+    window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", function () { palette(); kick(); });
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(kick);
+    kick();
+  })();
 
   // Sections rise and unblur as they come into view.
   var revealObs = new IntersectionObserver(function (es) {
