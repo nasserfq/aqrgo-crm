@@ -252,7 +252,7 @@
     }
     var cx0 = target.x + PW / 2, cy0 = target.y + PH / 2;
 
-    var W = 0, H = 0, DPR = 1, pal = null;
+    var W = 0, H = 0, DPR = 1, pal = null, dirty = true, cur = 0, want = 0, intro = scrub ? 0 : 1, visible = true;
     function palette() {
       var bg = getComputedStyle(document.body).getPropertyValue("--void").trim() || "#fbfaff";
       var dark = /^#(0|1)/.test(bg);
@@ -265,6 +265,8 @@
       W = cv.clientWidth; H = cv.clientHeight;
       cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
       palette(); dirty = true;
+      // Resizing clears the canvas: paint again now, not on the next frame, so it never blinks blank.
+      if (visible) { draw(cur, intro); if (scrub) overlay(cur); }
     }
     function rr(x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
 
@@ -336,7 +338,7 @@
       rows.forEach(function (r, i) { var ri = eo(seg(p, .8 + i * .025, .86 + i * .025)); r.style.opacity = ri.toFixed(3); r.style.transform = "translateX(" + (-24 * (1 - ri)).toFixed(1) + "px)"; });
     }
 
-    var dirty = true, cur = 0, want = 0, t0 = performance.now(), intro = scrub ? 0 : 1, raf = 0, visible = true;
+    var t0 = performance.now(), raf = 0;
     function progress() {
       if (!scrub) return .6;
       var r = sec.getBoundingClientRect(), span = sec.offsetHeight - window.innerHeight;
