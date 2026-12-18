@@ -88,6 +88,8 @@ pub struct Bot {
     /// Puts each person in their office; without it everyone works alone.
     teams: Option<teams::TeamsService>,
     extractor: Option<Arc<dyn LeadExtractor>>,
+    /// Caps paid AI reads per person and office (shared with the app's paste box).
+    ai_budget: common::rate_limit::AiBudget,
     chat_locks: ChatLocks,
 }
 
@@ -262,6 +264,7 @@ impl Bot {
             listings,
             teams: None,
             extractor,
+            ai_budget: common::rate_limit::AiBudget::default(),
             chat_locks: Arc::new(Mutex::new(HashMap::new())),
         }
     }
@@ -269,6 +272,13 @@ impl Bot {
     /// Leads go into the office each person works in (see the `teams` module).
     pub fn with_teams(mut self, teams: teams::TeamsService) -> Self {
         self.teams = Some(teams);
+        self
+    }
+
+    /// Shares one AI budget with the other channels; without it the bot keeps
+    /// its own, with the default limits.
+    pub fn with_ai_budget(mut self, budget: common::rate_limit::AiBudget) -> Self {
+        self.ai_budget = budget;
         self
     }
 
@@ -523,6 +533,17 @@ impl Bot {
                 .await
                 .map(|_| ());
         };
+        if !self.ai_budget.allow(user.id, user.office) {
+            tracing::warn!(
+                user = user.id,
+                office = user.office,
+                "bot AI read over budget"
+            );
+            return self
+                .send(out, chat, "أرسلت رسائل كثيرة خلال وقت قصير، فأوقفت القراءة الآلية مؤقتاً. حاول بعد قليل، أو اضغط /new لإضافة العرض خطوة بخطوة.", menu())
+                .await
+                .map(|_| ());
+        }
         self.send(out, chat, "⏳ أقرأ الرسالة وأرتبها…", Buttons::None)
             .await?;
         let today = dates::today_riyadh();

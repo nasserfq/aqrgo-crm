@@ -184,7 +184,8 @@ async fn run(cfg: Config) -> anyhow::Result<()> {
             modules.listings.clone(),
             extractor,
         )
-        .with_teams(modules.teams.service().clone());
+        .with_teams(modules.teams.service().clone())
+        .with_ai_budget(modules.ai_budget.clone());
         let cleanup_bot = bot.clone();
         let cleanup_pool = pool.clone();
         let mut cleanup_shutdown = shutdown_rx.clone();
