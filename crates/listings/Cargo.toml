@@ -20,6 +20,8 @@ form_urlencoded = "1"
 [dev-dependencies]
 tokio.workspace = true
 testkit.workspace = true
+tower = { version = "0.5", features = ["util"] }
+http-body-util = "0.1"
 
 [lints]
 workspace = true

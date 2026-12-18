@@ -54,7 +54,7 @@
           <th class="status">الحالة</th>
         </tr>
       </thead>
-      <tbody id="rows">{% include "rows.html" %}</tbody>
+      <tbody id="rows">{{ rows_html|safe }}</tbody>
     </table>
   </div>
 </div>

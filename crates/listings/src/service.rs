@@ -19,6 +19,23 @@ pub struct Filter {
     pub status: Option<Status>,
 }
 
+const STATUS_COUNTS_SQL: &str = "SELECT count(*) FILTER (WHERE status = 'available'),
+            count(*) FILTER (WHERE status = 'reserved'),
+            count(*) FILTER (WHERE status = 'sold')
+     FROM listings.listings WHERE office_id = $1";
+
+/// What the table page shows, read at one moment (see
+/// [`ListingsService::table_snapshot`]).
+#[derive(Debug)]
+pub struct TableSnapshot {
+    /// The office's version when the rows were read (they are at least this new).
+    pub version: i64,
+    pub rows: Vec<Listing>,
+    /// How many rows match in all, when more are left after this page.
+    pub matching: Option<i64>,
+    pub counts: StatusCounts,
+}
+
 /// How many of an owner's rows are in each status, for the counters above the table.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct StatusCounts {
@@ -231,18 +248,92 @@ impl ListingsService {
         Ok(n)
     }
 
+    /// The office's change counter: it moves on with every added, edited or
+    /// deleted row (a database trigger, `migrations/0006_office_versions.sql`).
+    /// 0 for an office that never had a row.
+    pub async fn office_version(&self, office: i64) -> Result<i64, ListingsError> {
+        Ok(sqlx::query_scalar(
+            "SELECT COALESCE((SELECT version FROM listings.office_versions WHERE office_id = $1), 0)",
+        )
+        .bind(office)
+        .fetch_one(&self.pool)
+        .await?)
+    }
+
+    /// Everything the table page shows, read in one transaction: the office's
+    /// version (read first, so the rows are at least that new), up to `limit`
+    /// rows after `offset`, how many match when more are left, and the
+    /// counters per status.
+    pub async fn table_snapshot(
+        &self,
+        office: i64,
+        filter: &Filter,
+        offset: i64,
+        limit: i64,
+    ) -> Result<TableSnapshot, ListingsError> {
+        let (q, status) = filter_binds(filter);
+        let mut tx = self.office_tx(office).await?;
+        let version: i64 = sqlx::query_scalar(
+            "SELECT COALESCE((SELECT version FROM listings.office_versions WHERE office_id = $1), 0)",
+        )
+        .bind(office)
+        .fetch_one(&mut *tx)
+        .await?;
+        // One row past the page says whether there is a next one.
+        let mut rows = sqlx::query_as::<_, Listing>(&format!(
+            "SELECT {COLUMNS} FROM listings.listings
+             WHERE {FILTER_SQL}
+             ORDER BY listed_on DESC, id DESC
+             LIMIT $4 OFFSET $5"
+        ))
+        .bind(q.as_deref())
+        .bind(status)
+        .bind(office)
+        .bind(limit.max(0).saturating_add(1))
+        .bind(offset.max(0))
+        .fetch_all(&mut *tx)
+        .await?;
+        let more = i64::try_from(rows.len()).unwrap_or(i64::MAX) > limit.max(0);
+        rows.truncate(usize::try_from(limit.max(0)).unwrap_or(usize::MAX));
+        let matching = if more {
+            Some(
+                sqlx::query_scalar(&format!(
+                    "SELECT count(*) FROM listings.listings WHERE {FILTER_SQL}"
+                ))
+                .bind(q.as_deref())
+                .bind(status)
+                .bind(office)
+                .fetch_one(&mut *tx)
+                .await?,
+            )
+        } else {
+            None
+        };
+        let (available, reserved, sold): (i64, i64, i64) = sqlx::query_as(STATUS_COUNTS_SQL)
+            .bind(office)
+            .fetch_one(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        Ok(TableSnapshot {
+            version,
+            rows,
+            matching,
+            counts: StatusCounts {
+                all: available + reserved + sold,
+                available,
+                reserved,
+                sold,
+            },
+        })
+    }
+
     /// Counts of the owner's rows per status, ignoring any search.
     pub async fn status_counts(&self, owner: i64) -> Result<StatusCounts, ListingsError> {
         let mut tx = self.office_tx(owner).await?;
-        let (available, reserved, sold): (i64, i64, i64) = sqlx::query_as(
-            "SELECT count(*) FILTER (WHERE status = 'available'),
-                    count(*) FILTER (WHERE status = 'reserved'),
-                    count(*) FILTER (WHERE status = 'sold')
-             FROM listings.listings WHERE office_id = $1",
-        )
-        .bind(owner)
-        .fetch_one(&mut *tx)
-        .await?;
+        let (available, reserved, sold): (i64, i64, i64) = sqlx::query_as(STATUS_COUNTS_SQL)
+            .bind(owner)
+            .fetch_one(&mut *tx)
+            .await?;
         tx.commit().await?;
         Ok(StatusCounts {
             all: available + reserved + sold,
