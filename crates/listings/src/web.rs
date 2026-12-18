@@ -1,7 +1,11 @@
 //! Server-rendered pages for the listings table. Expects `auth` middleware
 //! to have put a `common::CurrentUser` into the request extensions.
 
-use std::collections::HashMap;
+use std::{
+    collections::HashMap,
+    sync::{Arc, Mutex},
+    time::{Duration, Instant},
+};
 
 use askama::Template;
 use axum::{
@@ -28,6 +32,7 @@ pub fn router(service: ListingsService) -> Router {
         .route("/listings/new", get(new_form).post(create))
         .route("/listings/{id}", get(edit_form).post(update))
         .route("/listings/{id}/delete", post(delete))
+        .layer(Extension(TableCache::default()))
         .with_state(service)
 }
 
@@ -70,26 +75,20 @@ impl FilterQuery {
 
 #[derive(Template)]
 #[template(path = "index.html")]
-struct IndexPage {
+struct IndexPage<'a> {
     user: CurrentUser,
     nav: Nav,
-    listings: Vec<Listing>,
-    /// Rows matching the search; more than `listings.len()` when capped.
+    /// The table's rows, already built (and shared by the whole office; see
+    /// [`TableCache`]). Only the page around them is built per person.
+    rows_html: &'a str,
+    /// Rows matching the search, in all.
     total: i64,
-    /// Rows drawn so far, this page included.
-    shown: i64,
-    /// The next page's address, while rows are left to draw.
-    more_url: Option<String>,
-    /// Whether this is the table's first page (the only one that can be empty).
-    first_page: bool,
     q: String,
     status: String,
     statuses: [Status; 3],
     fields: &'static [(&'static str, &'static str)],
     filtered: bool,
     counts: crate::StatusCounts,
-    /// Rows added by someone other than the office owner show who added them.
-    office: i64,
 }
 
 #[derive(Template)]
@@ -238,86 +237,141 @@ fn page<T: Template>(t: &T) -> Result<Html<String>, WebError> {
 
 async fn index(
     State(svc): State<ListingsService>,
+    Extension(cache): Extension<TableCache>,
     Extension(user): Extension<CurrentUser>,
     Query(fq): Query<FilterQuery>,
 ) -> Result<Html<String>, WebError> {
-    let t = table_page(&svc, user.office, &fq).await?;
-    let counts = svc.status_counts(user.office).await?;
-    let office = user.office;
+    let table = built_table(&svc, &cache, user.office, &fq).await?;
     page(&IndexPage {
         user,
         nav: Nav::Listings,
-        listings: t.listings,
-        total: t.total,
-        shown: t.shown,
-        more_url: t.more_url,
-        first_page: t.first_page,
+        rows_html: &table.rows_html,
+        total: table.total,
         q: fq.q.clone().unwrap_or_default(),
         status: fq.status.clone().unwrap_or_default(),
         statuses: Status::ALL,
         fields: FIELDS,
         filtered: fq.is_filtered(),
-        counts,
-        office,
+        counts: table.counts,
     })
 }
 
 async fn rows(
     State(svc): State<ListingsService>,
+    Extension(cache): Extension<TableCache>,
     Extension(user): Extension<CurrentUser>,
     Query(fq): Query<FilterQuery>,
 ) -> Result<Html<String>, WebError> {
-    let t = table_page(&svc, user.office, &fq).await?;
-    page(&RowsPartial {
-        listings: t.listings,
-        total: t.total,
-        shown: t.shown,
-        more_url: t.more_url,
-        first_page: t.first_page,
-        filtered: fq.is_filtered(),
-        office: user.office,
-    })
+    let table = built_table(&svc, &cache, user.office, &fq).await?;
+    Ok(Html(table.rows_html.clone()))
 }
 
-/// One page of the table, and what the page needs to offer the next one.
-struct TablePage {
-    listings: Vec<Listing>,
-    /// Rows matching the search, in all.
+/// One page of the table's rows, built: the same for everyone in the office.
+#[derive(Debug)]
+struct BuiltTable {
+    /// The office's version these rows were read at.
+    version: i64,
+    built_at: Instant,
+    rows_html: String,
     total: i64,
-    /// Rows drawn once this page is in.
-    shown: i64,
-    more_url: Option<String>,
-    first_page: bool,
+    counts: crate::StatusCounts,
 }
 
-/// The rows after `fq.offset`, [`crate::PAGE_SIZE`] at most. Matching rows
-/// are counted only when some are left over.
-async fn table_page(
+/// How long a built table may be reused at most, even while its office's
+/// version is unchanged (a safety net; changes already clear it at once).
+const TABLE_CACHE_TTL: Duration = Duration::from_secs(600);
+/// Built tables kept at most (about 150 KB each for a full page).
+const TABLE_CACHE_ENTRIES: usize = 512;
+
+/// The table page's rows, built once per office and reused for everyone in
+/// it until a row in that office is added, edited or deleted. Each request
+/// still reads the office's version from the database first, so a change
+/// shows on the very next load. Searches are not kept (each is different);
+/// the plain table, its status filters and its later pages are.
+#[derive(Clone, Debug, Default)]
+struct TableCache {
+    entries: Arc<Mutex<HashMap<TableKey, Arc<BuiltTable>>>>,
+}
+
+/// (office, status filter, rows skipped).
+type TableKey = (i64, Option<Status>, i64);
+
+impl TableCache {
+    fn get(&self, key: &TableKey, version: i64) -> Option<Arc<BuiltTable>> {
+        let entries = self.entries.lock().unwrap_or_else(|e| e.into_inner());
+        entries
+            .get(key)
+            .filter(|t| t.version == version && t.built_at.elapsed() < TABLE_CACHE_TTL)
+            .cloned()
+    }
+
+    fn put(&self, key: TableKey, table: Arc<BuiltTable>) {
+        let mut entries = self.entries.lock().unwrap_or_else(|e| e.into_inner());
+        if entries.len() >= TABLE_CACHE_ENTRIES && !entries.contains_key(&key) {
+            // Full: drop everything stale; if that frees nothing, start over.
+            entries.retain(|_, t| t.built_at.elapsed() < TABLE_CACHE_TTL);
+            if entries.len() >= TABLE_CACHE_ENTRIES {
+                entries.clear();
+            }
+        }
+        // Never replace newer rows with older ones built by a slower request.
+        if entries.get(&key).is_none_or(|t| t.version <= table.version) {
+            entries.insert(key, table);
+        }
+    }
+}
+
+/// The table for `fq`, from the cache when its office hasn't changed.
+async fn built_table(
     svc: &ListingsService,
-    owner: i64,
+    cache: &TableCache,
+    office: i64,
     fq: &FilterQuery,
-) -> Result<TablePage, WebError> {
+) -> Result<Arc<BuiltTable>, WebError> {
     let filter = fq.to_filter();
     let offset = fq.offset.unwrap_or(0).max(0);
-    // One row past the page says whether there is a next one.
-    let mut listings = svc
-        .page(owner, &filter, offset, crate::PAGE_SIZE + 1)
+    let key = filter
+        .q
+        .is_none()
+        .then_some((office, filter.status, offset));
+    if let Some(key) = &key {
+        let version = svc.office_version(office).await?;
+        if let Some(table) = cache.get(key, version) {
+            return Ok(table);
+        }
+    }
+    let snap = svc
+        .table_snapshot(office, &filter, offset, crate::PAGE_SIZE)
         .await?;
-    let more = i64::try_from(listings.len()).unwrap_or(i64::MAX) > crate::PAGE_SIZE;
-    listings.truncate(usize::try_from(crate::PAGE_SIZE).unwrap_or(usize::MAX));
-    let shown = offset + i64::try_from(listings.len()).unwrap_or(i64::MAX);
-    let total = if more {
-        svc.count(owner, &filter).await?
-    } else {
-        shown
-    };
-    Ok(TablePage {
-        listings,
+    let shown = offset + i64::try_from(snap.rows.len()).unwrap_or(i64::MAX);
+    let total = snap.matching.unwrap_or(shown);
+    let rows_html = common::ui::render(&RowsPartial {
+        listings: snap.rows,
         total,
         shown,
-        more_url: more.then(|| fq.next_page_url(shown)),
+        more_url: snap.matching.map(|_| fq.next_page_url(shown)),
         first_page: offset == 0,
+        filtered: fq.is_filtered(),
+        office,
     })
+    .map_err(|e| {
+        tracing::error!(error = %e);
+        WebError(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "خطأ في عرض الصفحة".into(),
+        )
+    })?;
+    let table = Arc::new(BuiltTable {
+        version: snap.version,
+        built_at: Instant::now(),
+        rows_html,
+        total,
+        counts: snap.counts,
+    });
+    if let Some(key) = key {
+        cache.put(key, table.clone());
+    }
+    Ok(table)
 }
 
 async fn new_form(Extension(user): Extension<CurrentUser>) -> Result<Html<String>, WebError> {

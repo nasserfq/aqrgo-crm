@@ -2400,12 +2400,14 @@ dependencies = [
  "chrono",
  "common",
  "form_urlencoded",
+ "http-body-util",
  "serde",
  "serde_json",
  "sqlx",
  "testkit",
  "thiserror",
  "tokio",
+ "tower",
  "tracing",
 ]
 

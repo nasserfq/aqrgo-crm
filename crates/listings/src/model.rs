@@ -40,7 +40,7 @@ pub const FIELDS: &[(&str, &str)] = &[
 /// (they can still be filled from a message or edited).
 pub const BUILDING_FIELDS: &[&str] = &["rooms", "bathrooms", "floors", "units", "income"];
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum Status {
     #[default]
