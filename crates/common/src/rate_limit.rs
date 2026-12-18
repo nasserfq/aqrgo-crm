@@ -96,9 +96,122 @@ impl RateLimiter {
     }
 }
 
+/// How many AI lead reads one person and one office may use.
+#[derive(Clone, Copy, Debug)]
+pub struct AiLimits {
+    /// Reads per person in each `window`.
+    pub per_person: u32,
+    /// Reads per office (everyone in it together) in each `window`.
+    pub per_office: u32,
+    /// Reads per person in each `day`, so a steady drip can't run all day.
+    pub per_person_daily: u32,
+    pub window: Duration,
+    /// The long window for `per_person_daily` (a day outside tests).
+    pub day: Duration,
+}
+
+impl Default for AiLimits {
+    fn default() -> Self {
+        Self {
+            per_person: 20,
+            per_office: 60,
+            per_person_daily: 300,
+            window: Duration::from_secs(600),
+            day: Duration::from_secs(24 * 60 * 60),
+        }
+    }
+}
+
+/// One AI budget shared by every way a lead reaches the AI (the app's paste
+/// box, Telegram and WhatsApp), so each paid model call counts once against
+/// the person and their office, whichever channel it came from. Clones share
+/// the same counts.
+#[derive(Clone, Debug)]
+pub struct AiBudget {
+    person: RateLimiter,
+    person_daily: RateLimiter,
+    office: RateLimiter,
+}
+
+impl AiBudget {
+    pub fn new(limits: AiLimits) -> Self {
+        Self {
+            person: RateLimiter::new(limits.per_person, limits.window),
+            person_daily: RateLimiter::new(limits.per_person_daily, limits.day),
+            office: RateLimiter::new(limits.per_office, limits.window),
+        }
+    }
+
+    /// `true` if `user` in `office` may make one more AI read now; counts it.
+    pub fn allow(&self, user: i64, office: i64) -> bool {
+        self.person.check(&user.to_string())
+            && self.person_daily.check(&user.to_string())
+            && self.office.check(&office.to_string())
+    }
+}
+
+impl Default for AiBudget {
+    fn default() -> Self {
+        Self::new(AiLimits::default())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn small_budget() -> AiBudget {
+        AiBudget::new(AiLimits {
+            per_person: 2,
+            per_office: 3,
+            per_person_daily: 4,
+            window: Duration::from_millis(40),
+            day: Duration::from_secs(60),
+        })
+    }
+
+    #[test]
+    fn ai_budget_caps_each_person() {
+        let budget = small_budget();
+        assert!(budget.allow(1, 100));
+        assert!(budget.allow(1, 100));
+        assert!(!budget.allow(1, 100));
+        assert!(
+            budget.allow(2, 200),
+            "someone else still has their own budget"
+        );
+    }
+
+    #[test]
+    fn ai_budget_caps_a_whole_office() {
+        let budget = small_budget();
+        assert!(budget.allow(1, 100));
+        assert!(budget.allow(2, 100));
+        assert!(budget.allow(3, 100));
+        assert!(!budget.allow(4, 100), "a fourth person in the same office");
+        assert!(budget.allow(5, 200), "other offices are not affected");
+    }
+
+    #[test]
+    fn ai_budget_has_a_daily_cap_per_person() {
+        let budget = small_budget();
+        for _ in 0..2 {
+            assert!(budget.allow(1, 100));
+            assert!(budget.allow(1, 100));
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        // The short window has reset, but four reads already used today.
+        assert!(!budget.allow(1, 100));
+    }
+
+    #[test]
+    fn ai_budget_clones_share_one_budget() {
+        let budget = small_budget();
+        let other_channel = budget.clone();
+        assert!(budget.allow(1, 100));
+        assert!(other_channel.allow(1, 100));
+        assert!(!budget.allow(1, 100));
+    }
 
     #[test]
     fn enforces_limit_per_key_and_resets_after_window() {

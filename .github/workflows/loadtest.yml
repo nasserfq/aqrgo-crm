@@ -1,0 +1,87 @@
+name: Load test
+
+# Run by hand before a launch or a big change (Actions → Load test → Run).
+# Starts the release build against a fresh Postgres on the runner, seeds five
+# people with 300 rows each, and runs loadtest/load.js with k6. It never
+# touches aqrgo.com. Fails if over 1% of requests fail or pages get slow.
+on:
+  workflow_dispatch:
+    inputs:
+      peak:
+        description: "People browsing at the same time at the peak"
+        default: "200"
+      hold:
+        description: "How long to hold the peak (k6 duration, e.g. 2m)"
+        default: "2m"
+
+permissions:
+  contents: read
+
+env:
+  K6_VERSION: v2.4.0
+
+jobs:
+  load:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: loadtest
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 3s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build -p app --release --locked
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install k6
+        run: |
+          curl -fsSL "https://github.com/grafana/k6/releases/download/${K6_VERSION}/k6-${K6_VERSION}-linux-amd64.tar.gz" \
+            | tar xz --strip-components=1 -C /usr/local/bin "k6-${K6_VERSION}-linux-amd64/k6"
+          k6 version
+      - name: Start the app
+        working-directory: loadtest
+        env:
+          PORT: "8099"
+          PUBLIC_URL: http://localhost:8099
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/loadtest
+          GOOGLE_CLIENT_ID: loadtest
+          GOOGLE_CLIENT_SECRET: loadtest
+          RUST_LOG: info
+        run: |
+          nohup ../target/release/aqrgo-crm > server.log 2>&1 &
+          for i in $(seq 60); do curl -sf localhost:8099/healthz && exit 0; sleep 1; done
+          cat server.log; exit 1
+      - name: Seed people and rows
+        working-directory: loadtest
+        run: node seed.ts
+      - name: Run k6
+        working-directory: loadtest
+        env:
+          K6_NO_USAGE_REPORT: "true"
+          PEAK: ${{ inputs.peak }}
+          HOLD: ${{ inputs.hold }}
+        run: |
+          k6 run -e PEAK="$PEAK" -e HOLD="$HOLD" --summary-export summary.json load.js | tee k6.txt
+      - name: Summary
+        if: always()
+        working-directory: loadtest
+        run: |
+          { echo '```'; sed -n '/THRESHOLDS/,$p' k6.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY" || true
+          echo "server errors logged: $(grep -ciE 'error|panic' server.log || true)" >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: loadtest
+          path: |
+            loadtest/summary.json
+            loadtest/k6.txt
+            loadtest/server.log
+          retention-days: 14

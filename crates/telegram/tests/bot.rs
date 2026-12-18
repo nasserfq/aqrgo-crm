@@ -200,6 +200,15 @@ impl World {
         self.say(&format!("/start {token}")).await;
         self.out.take();
     }
+    fn out_text(&self, sent: &[Out]) -> String {
+        sent.iter()
+            .filter_map(|o| match o {
+                Out::Send { text, .. } | Out::Edit { text, .. } => Some(text.as_str()),
+                Out::Answer => None,
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
     async fn rows(&self) -> Vec<listings::Listing> {
         self.listings
             .list(self.owner, &Filter::default())
@@ -339,6 +348,39 @@ async fn non_listing_message_gets_a_helpful_reply() {
         "{}",
         w.out.last_text()
     );
+}
+
+#[tokio::test]
+async fn ai_reads_are_capped_per_person_and_the_bot_says_so() {
+    let mut w = world(Some(FakeAi(Ok(vec![plot("الملقا")])))).await;
+    w.bot = w
+        .bot
+        .clone()
+        .with_ai_budget(common::rate_limit::AiBudget::new(
+            common::rate_limit::AiLimits {
+                per_person: 2,
+                per_office: 10,
+                per_person_daily: 10,
+                window: std::time::Duration::from_secs(600),
+                day: std::time::Duration::from_secs(86_400),
+            },
+        ));
+    w.link().await;
+
+    w.say("للبيع أرض بالملقا").await;
+    w.say("للبيع أرض بالملقا").await;
+    w.out.take();
+    w.say("للبيع أرض بالملقا").await;
+    let sent = w.out.take();
+    assert!(
+        !sent
+            .iter()
+            .any(|o| matches!(o, Out::Send { text, .. } if text.contains("⏳"))),
+        "the AI must not be called once the cap is hit: {sent:?}"
+    );
+    let reply = w.out_text(&sent);
+    assert!(reply.contains("/new"), "{reply}");
+    assert!(reply.contains("كثيرة"), "{reply}");
 }
 
 #[tokio::test]

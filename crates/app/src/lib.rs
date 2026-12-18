@@ -45,10 +45,10 @@ pub struct Modules {
     pub whatsapp: Option<whatsapp::webhook::HookConfig>,
     /// Reads pasted leads for the app's "paste a lead" box (None without AWS).
     pub extractor: Option<Arc<dyn ai::LeadExtractor>>,
-    extract_limiter: common::rate_limit::RateLimiter,
-    /// The same AI, shared by everyone in one office, so one busy office
-    /// can't use up the AI for the others.
-    office_extract_limiter: common::rate_limit::RateLimiter,
+    /// Caps AI reads per person and per office (so one busy office can't use
+    /// up the AI for the others). The bots share it, so a person has one
+    /// budget whether they paste in the app or message Telegram or WhatsApp.
+    pub ai_budget: common::rate_limit::AiBudget,
     pool: PgPool,
 }
 
@@ -101,14 +101,7 @@ impl Modules {
             telegram_secret,
             whatsapp,
             extractor: None,
-            extract_limiter: common::rate_limit::RateLimiter::new(
-                20,
-                std::time::Duration::from_secs(600),
-            ),
-            office_extract_limiter: common::rate_limit::RateLimiter::new(
-                60,
-                std::time::Duration::from_secs(600),
-            ),
+            ai_budget: common::rate_limit::AiBudget::default(),
             pool,
         }
     }
@@ -258,9 +251,7 @@ async fn extract_listings(
             "القراءة الآلية غير متاحة الآن، عبّئ الخانات يدوياً",
         );
     };
-    if !m.extract_limiter.check(&user.id.to_string())
-        || !m.office_extract_limiter.check(&user.office.to_string())
-    {
+    if !m.ai_budget.allow(user.id, user.office) {
         return auth::api::error(StatusCode::TOO_MANY_REQUESTS, "طلبات كثيرة، حاول بعد قليل");
     }
     let read = tokio::time::timeout(
