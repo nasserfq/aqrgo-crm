@@ -9,6 +9,16 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Alexandria:wght@300;400;500;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script>
+// A page-change animation the browser skips (a fast second tap, back swipe)
+// rejects its promises; nothing is broken, so don't leave them unhandled.
+['pageswap', 'pagereveal'].forEach(function (t) {
+  window.addEventListener(t, function (e) {
+    var v = e.viewTransition;
+    if (v) [v.ready, v.finished, v.updateCallbackDone].forEach(function (p) { if (p) p.catch(function () {}); });
+  });
+});
+</script>
 <script src="/telemetry.js" defer></script>
 <script src="/static/htmx-2.0.4.js" defer></script>
 <link rel="icon" href="/static/logo.svg" type="image/svg+xml">
