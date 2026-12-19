@@ -120,6 +120,14 @@ pub const BROWSER_SDK: &str = include_str!("../../common/static/sentry-browser.m
 /// cookies, and no console breadcrumbs (they can echo lead text).
 const BROWSER_SCRUB: &str = r#"function(u){return typeof u==="string"?u.split(/[?#]/)[0]:u}"#;
 
+/// Messages Safari, Chrome and Firefox give a skipped view transition.
+const VIEW_TRANSITION_NOISE: [&str; 4] = [
+    "Skipping view transition because skipTransition() was called",
+    "Transition was skipped",
+    "Transition was aborted because of invalid state",
+    "Old view transition aborted by new view transition",
+];
+
 /// The script every CRM page loads from `/telemetry.js`: the browser SDK plus
 /// an `init` call carrying the server's DSN, release and environment, so
 /// front-end errors land in the same Sentry project as server errors.
@@ -132,6 +140,9 @@ pub fn browser_script(opts: &sentry::ClientOptions) -> Option<String> {
         "release": opts.release.as_deref(),
         "environment": opts.environment.as_deref(),
         "sendDefaultPii": false,
+        // Browsers report a skipped page-change animation (cross-document
+        // view transition) as an unhandled AbortError, though nothing broke.
+        "ignoreErrors": VIEW_TRANSITION_NOISE,
     });
     Some(format!(
         "{BROWSER_SDK}\n(function(){{var s={BROWSER_SCRUB};var c={config};\
@@ -146,6 +157,15 @@ mod tests {
     #[test]
     fn browser_script_is_off_without_a_dsn() {
         assert!(browser_script(&sentry::ClientOptions::default()).is_none());
+    }
+
+    #[test]
+    fn browser_script_ignores_skipped_view_transitions() {
+        let cfg = SentryConfig::from_env(env(&[("SENTRY_DSN", DSN)])).unwrap();
+        let js = browser_script(&cfg.client_options().unwrap()).unwrap();
+        assert!(js.contains(
+            r#""ignoreErrors":["Skipping view transition because skipTransition() was called","#
+        ));
     }
 
     #[test]
