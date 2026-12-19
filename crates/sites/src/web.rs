@@ -121,6 +121,12 @@ pub async fn subdomain(State(s): State<SitesWeb>, req: Request, next: Next) -> R
     match req.uri().path() {
         "/" => render_site(&s, &slug).await,
         "/logo" => serve_logo(&s, &slug).await,
+        // Browsers ask every site for its icon. Without a logo there is no
+        // icon; a 404 would log an error in each visitor's console.
+        "/favicon.ico" => match serve_logo(&s, &slug).await {
+            res if res.status() == StatusCode::NOT_FOUND => StatusCode::NO_CONTENT.into_response(),
+            res => res,
+        },
         _ => not_found(),
     }
 }
