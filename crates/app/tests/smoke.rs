@@ -558,12 +558,13 @@ async fn the_privacy_policy_is_public() {
         "تنزيل بياناتي",
         "التصحيح",
         "سحب الموافقة",
-        "سدايا",
         "خارج المملكة",
         "كم نحتفظ بها",
     ] {
         assert!(html.contains(right), "the policy covers {right}");
     }
+    // Nasser's choice (2026-12-19): the policy doesn't invite complaints to SDAIA.
+    assert!(!html.contains("الشكوى"));
     let (_, _, _, landing) = call(&app, get("/", None)).await;
     assert!(
         landing.contains("href=\"/privacy#pdpl\""),
