@@ -708,3 +708,84 @@ async fn review_login_and_linked_relay_work_with_allowed_emails() {
         me.id
     );
 }
+
+#[tokio::test]
+async fn retention_sweep_drops_old_codes_and_expired_sessions_only() {
+    let pool = testkit::fresh_pool().await;
+    common::db::migrate_module(&pool, auth::SCHEMA, &auth::MIGRATOR)
+        .await
+        .unwrap();
+    let inbox = Inbox::default();
+    let auth = AuthService::new(pool.clone(), Arc::new(inbox.clone()), AuthConfig::default());
+
+    // Someone asked for a code three days ago and never used it.
+    auth.request_code("stranger@example.com").await.unwrap();
+    sqlx::query("UPDATE auth.login_codes SET created_at = now() - interval '3 days'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    // A fresh code, a live session and an expired one.
+    auth.request_code("nasser@example.com").await.unwrap();
+    let live = auth
+        .verify_code("nasser@example.com", &inbox.last_code())
+        .await
+        .unwrap();
+    let user = auth.user_for_session(&live).await.unwrap().unwrap();
+    let old = auth.issue_session(user.id).await.unwrap();
+    sqlx::query(
+        "UPDATE auth.sessions SET expires_at = now() - interval '1 minute'
+          WHERE token_hash = encode(sha256(convert_to($1, 'UTF8')), 'hex')",
+    )
+    .bind(&old)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    auth.cleanup().await.unwrap();
+
+    let stranger: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM auth.login_codes WHERE email = 'stranger@example.com'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(stranger, 0, "an unused code from days ago is gone");
+    let recent: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM auth.login_codes WHERE email = 'nasser@example.com'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(recent, 1, "today's code stays for the lockout count");
+    assert!(auth.user_for_session(&live).await.unwrap().is_some());
+    assert!(auth.user_for_session(&old).await.unwrap().is_none());
+    let sessions: i64 = sqlx::query_scalar("SELECT count(*) FROM auth.sessions")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(sessions, 1, "the expired session row is deleted");
+}
+
+#[tokio::test]
+async fn account_record_holds_what_the_account_keeps_and_names_can_be_corrected() {
+    let (auth, inbox) = setup(AuthConfig::default()).await;
+    auth.request_code("nasser@example.com").await.unwrap();
+    let token = auth
+        .verify_code("nasser@example.com", &inbox.last_code())
+        .await
+        .unwrap();
+    let user = auth.user_for_session(&token).await.unwrap().unwrap();
+
+    auth.rename(user.id, "  ناصر  ").await.unwrap();
+    let record = auth.account_record(user.id).await.unwrap().unwrap();
+    assert_eq!(record.email, "nasser@example.com");
+    assert_eq!(record.name, "ناصر");
+    assert_eq!(record.active_sessions, 1);
+    assert!(record.telegram_id.is_none());
+
+    let json = serde_json::to_string(&record).unwrap();
+    assert!(!json.contains(&token), "no session token in the export");
+
+    auth.delete_user(user.id).await.unwrap();
+    assert!(auth.account_record(user.id).await.unwrap().is_none());
+}

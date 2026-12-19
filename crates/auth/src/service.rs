@@ -1,4 +1,5 @@
 use askama::Template;
+use chrono::{DateTime, Utc};
 use std::sync::Arc;
 
 use common::CurrentUser;
@@ -233,6 +234,37 @@ fn normalize_email(raw: &str) -> Result<String, AuthError> {
     }
 }
 
+/// The longest display name kept (longer input is cut).
+const MAX_NAME_CHARS: usize = 80;
+
+/// What the auth module keeps about one account (see
+/// [`AuthService::account_record`]). Holds no secrets: codes and session
+/// tokens are stored only as hashes and are never exported.
+#[derive(Clone, Debug, serde::Serialize)]
+pub struct AccountRecord {
+    pub id: i64,
+    pub email: String,
+    pub name: String,
+    pub created_at: DateTime<Utc>,
+    pub last_login_at: Option<DateTime<Utc>>,
+    /// Other addresses that sign in to this account (Apple relay and the like).
+    pub other_sign_in_emails: Vec<String>,
+    pub telegram_id: Option<i64>,
+    pub whatsapp_id: Option<i64>,
+    pub active_sessions: i64,
+}
+
+#[derive(sqlx::FromRow)]
+struct AccountRow {
+    id: i64,
+    email: String,
+    name: String,
+    created_at: DateTime<Utc>,
+    last_login_at: Option<DateTime<Utc>>,
+    telegram_id: Option<i64>,
+    whatsapp_id: Option<i64>,
+}
+
 #[derive(sqlx::FromRow)]
 struct UserRow {
     id: i64,
@@ -275,7 +307,8 @@ impl AuthService {
             return Ok(());
         }
         if !self.config.allows(&email) {
-            tracing::info!(%email, "login code requested for email outside allow-list");
+            // No address in the log: it is personal data of someone with no account.
+            tracing::info!("login code requested for email outside allow-list");
             return Ok(());
         }
         if self.failures_today(&email).await? >= MAX_FAILURES_PER_DAY {
@@ -662,6 +695,71 @@ impl AuthService {
         .fetch_optional(&self.pool)
         .await?
         .unwrap_or(false))
+    }
+
+    /// Everything the auth module keeps about one account, for the person's
+    /// own data export (PDPL right of access). `None` once it is deleted.
+    pub async fn account_record(&self, user_id: i64) -> Result<Option<AccountRecord>, AuthError> {
+        let row: Option<AccountRow> = sqlx::query_as(
+            "SELECT id, email, name, created_at, last_login_at, telegram_id, whatsapp_id
+             FROM auth.users WHERE id = $1",
+        )
+        .bind(user_id)
+        .fetch_optional(&self.pool)
+        .await?;
+        let Some(row) = row else {
+            return Ok(None);
+        };
+        let other_sign_in_emails: Vec<String> = sqlx::query_scalar(
+            "SELECT email FROM auth.sign_in_emails WHERE user_id = $1 ORDER BY created_at",
+        )
+        .bind(user_id)
+        .fetch_all(&self.pool)
+        .await?;
+        let active_sessions: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM auth.sessions WHERE user_id = $1 AND expires_at > now()",
+        )
+        .bind(user_id)
+        .fetch_one(&self.pool)
+        .await?;
+        Ok(Some(AccountRecord {
+            id: row.id,
+            email: row.email,
+            name: row.name,
+            created_at: row.created_at,
+            last_login_at: row.last_login_at,
+            other_sign_in_emails,
+            telegram_id: row.telegram_id,
+            whatsapp_id: row.whatsapp_id,
+            active_sessions,
+        }))
+    }
+
+    /// Corrects the account's display name (PDPL right of correction).
+    pub async fn rename(&self, user_id: i64, raw_name: &str) -> Result<(), AuthError> {
+        let name: String = raw_name.trim().chars().take(MAX_NAME_CHARS).collect();
+        sqlx::query("UPDATE auth.users SET name = $2 WHERE id = $1")
+            .bind(user_id)
+            .bind(name)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
+    /// Retention sweep: drops sign-in records nobody needs any more, so
+    /// emails of people who never finished signing in are not kept.
+    /// Login codes live two days (the lockout looks back one); expired
+    /// sessions, link tokens and app hand-offs go at once.
+    pub async fn cleanup(&self) -> Result<(), AuthError> {
+        for sql in [
+            "DELETE FROM auth.login_codes WHERE created_at < now() - interval '2 days'",
+            "DELETE FROM auth.sessions WHERE expires_at < now()",
+            "DELETE FROM auth.telegram_link_tokens WHERE expires_at < now()",
+            "DELETE FROM auth.app_handoffs WHERE expires_at < now()",
+        ] {
+            sqlx::query(sql).execute(&self.pool).await?;
+        }
+        Ok(())
     }
 
     pub async fn unlink(&self, channel: Channel, user_id: i64) -> Result<(), AuthError> {

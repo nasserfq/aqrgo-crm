@@ -34,6 +34,8 @@ aws-config.workspace = true
 aws-sdk-sesv2.workspace = true
 aws-sdk-bedrockruntime.workspace = true
 sentry.workspace = true
+chrono.workspace = true
+axum-extra.workspace = true
 
 [dev-dependencies]
 chrono.workspace = true

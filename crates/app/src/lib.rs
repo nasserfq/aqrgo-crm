@@ -12,6 +12,7 @@ use axum::{
 use sqlx::PgPool;
 
 pub mod config;
+mod privacy;
 pub mod telemetry;
 
 pub use config::{Config, WhatsAppConfig};
@@ -107,6 +108,25 @@ impl Modules {
     }
 }
 
+impl Modules {
+    /// PDPL retention sweep for the modules whose records outlive their use:
+    /// old sign-in codes, expired sessions and links, finished invites.
+    /// (Bot drafts, seen-message ids and finished jobs have their own
+    /// seven-day sweeps.) See `docs/privacy/pdpl.md`.
+    pub async fn retention_sweep(&self) -> Result<(), String> {
+        self.auth_web
+            .service
+            .cleanup()
+            .await
+            .map_err(|e| e.to_string())?;
+        self.teams
+            .service()
+            .cleanup()
+            .await
+            .map_err(|e| e.to_string())
+    }
+}
+
 const LOGO_SVG: &str = include_str!("../../common/static/logo.svg");
 const LOGO_PNG: &[u8] = include_bytes!("../../common/static/logo.png");
 const HTMX: &str = include_str!("../../common/static/htmx.min.js");
@@ -157,62 +177,6 @@ async fn htmx() -> impl IntoResponse {
         ],
         HTMX,
     )
-}
-
-/// Deletes the signed-in user's account and everything they own, module by
-/// module, then the account itself. App Store rules require this in the app.
-async fn delete_account(
-    axum::extract::State(m): axum::extract::State<Modules>,
-    axum::Extension(user): axum::Extension<common::CurrentUser>,
-) -> axum::response::Response {
-    // An owner's office (its rows and website) goes with their account, so
-    // their agents must be removed first.
-    match m.teams.service().has_agents(user.id).await {
-        Ok(false) => {}
-        Ok(true) => {
-            return auth::api::error(
-                StatusCode::CONFLICT,
-                "في مكتبك وسطاء. أزلهم أولاً من صفحة الفريق في الموقع ثم احذف الحساب.",
-            )
-        }
-        Err(e) => {
-            tracing::error!(error = %e, user = user.id, "account deletion failed");
-            return auth::api::error(StatusCode::INTERNAL_SERVER_ERROR, "حدث خطأ، حاول مرة أخرى");
-        }
-    }
-    let result: Result<(), String> = async {
-        let mut tx = m.pool.begin().await.map_err(|e| e.to_string())?;
-        teams::TeamsService::forget_user_tx(&mut tx, user.id)
-            .await
-            .map_err(|e| e.to_string())?;
-        push::PushService::forget_owner_tx(&mut tx, user.id)
-            .await
-            .map_err(|e| e.to_string())?;
-        sites::SitesService::forget_owner_tx(&mut tx, user.id)
-            .await
-            .map_err(|e| e.to_string())?;
-        telegram::forget_owner_tx(&mut tx, user.id)
-            .await
-            .map_err(|e| e.to_string())?;
-        listings::ListingsService::forget_owner_tx(&mut tx, user.id)
-            .await
-            .map_err(|e| e.to_string())?;
-        auth::AuthService::delete_user_tx(&mut tx, user.id)
-            .await
-            .map_err(|e| e.to_string())?;
-        tx.commit().await.map_err(|e| e.to_string())
-    }
-    .await;
-    match result {
-        Ok(()) => {
-            tracing::info!(user = user.id, "account deleted");
-            StatusCode::NO_CONTENT.into_response()
-        }
-        Err(e) => {
-            tracing::error!(error = %e, user = user.id, "account deletion failed");
-            auth::api::error(StatusCode::INTERNAL_SERVER_ERROR, "حدث خطأ، حاول مرة أخرى")
-        }
-    }
 }
 
 #[derive(serde::Deserialize)]
@@ -354,6 +318,15 @@ pub fn router(m: &Modules) -> Router {
         .merge(auth::web::account_router(m.auth_web.clone()))
         .merge(sites::web::settings_router(m.sites.clone()))
         .merge(teams::web::router(m.teams.clone()))
+        .merge(
+            Router::new()
+                .route("/account/export.json", get(privacy::export_json))
+                .route(
+                    "/account/delete",
+                    axum::routing::post(privacy::delete_account_web),
+                )
+                .with_state(m.clone()),
+        )
         .route_layer(middleware::from_fn(no_store))
         .route_layer(middleware::from_fn(tag_office))
         // Runs after sign-in: puts the person in their office.
@@ -374,7 +347,11 @@ pub fn router(m: &Modules) -> Router {
         .merge(auth::api::account_router(m.auth_web.clone()))
         .merge(
             Router::new()
-                .route("/api/v1/me", axum::routing::delete(delete_account))
+                .route(
+                    "/api/v1/me",
+                    axum::routing::delete(privacy::delete_account_api),
+                )
+                .route("/api/v1/me/export", get(privacy::export_json))
                 .route(
                     "/api/v1/listings/extract",
                     axum::routing::post(extract_listings),

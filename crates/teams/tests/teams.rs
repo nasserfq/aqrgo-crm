@@ -327,3 +327,25 @@ async fn deleting_an_account_ends_its_memberships_and_its_office() {
         .unwrap();
     assert_eq!(offices, 0);
 }
+
+#[tokio::test]
+async fn the_retention_sweep_forgets_old_invites_but_keeps_waiting_ones() {
+    let (teams, _outbox, pool) = setup().await;
+    let owner = teams.place(person(1, "أبو فهد")).await.unwrap();
+    teams.invite(&owner, "old@x.sa").await.unwrap();
+    teams.invite(&owner, "new@x.sa").await.unwrap();
+    sqlx::query(
+        "UPDATE teams.invites SET expires_at = now() - interval '31 days' WHERE email = 'old@x.sa'",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    teams.cleanup().await.unwrap();
+
+    let left: Vec<String> = sqlx::query_scalar("SELECT email FROM teams.invites")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(left, vec!["new@x.sa".to_string()]);
+}

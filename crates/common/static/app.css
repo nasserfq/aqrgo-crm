@@ -1029,3 +1029,12 @@ td.status .by { display: block; margin-top: 4px; font-size: .75rem; color: var(-
 @media screen and (min-width: 641px) {
   .listings td { max-width: 40ch; }
 }
+
+/* Account page: privacy rights (PDPL) */
+.name-form label { display: block; margin: 8px 0 4px; font-weight: 600; }
+.name-form input { flex: 1 1 220px; min-width: 0; }
+.account-delete { margin-top: 24px; padding: 14px 16px; border: 1px solid var(--danger-line); border-radius: var(--radius); background: color-mix(in srgb, var(--danger-soft) 45%, transparent); }
+.account-delete summary { cursor: pointer; font-weight: 600; color: var(--danger); }
+.account-delete p { margin: 10px 0; }
+.pdpl-note { padding: 12px 14px; border: 1px solid var(--line-strong); border-radius: var(--radius); }
+.pdpl-badge { color: inherit; text-decoration: underline; text-underline-offset: 3px; }

@@ -172,6 +172,7 @@ pub fn account_router(state: AuthWeb) -> Router {
         .route("/account/telegram/unlink", post(telegram_unlink))
         .route("/account/whatsapp", post(whatsapp_link))
         .route("/account/whatsapp/unlink", post(whatsapp_unlink))
+        .route("/account/name", post(rename))
         .with_state(state)
 }
 
@@ -969,6 +970,23 @@ async fn whatsapp_unlink(
 ) -> Response {
     if let Err(e) = s.service.unlink(Channel::WhatsApp, user.id).await {
         tracing::error!(error = %e, "unlink whatsapp");
+    }
+    (StatusCode::SEE_OTHER, [(header::LOCATION, "/account")]).into_response()
+}
+
+#[derive(Deserialize)]
+struct NameForm {
+    name: String,
+}
+
+/// Corrects the name shown on the account (PDPL right of correction).
+async fn rename(
+    State(s): State<AuthWeb>,
+    Extension(user): Extension<CurrentUser>,
+    Form(f): Form<NameForm>,
+) -> Response {
+    if let Err(e) = s.service.rename(user.id, &f.name).await {
+        tracing::error!(error = %e, "rename account");
     }
     (StatusCode::SEE_OTHER, [(header::LOCATION, "/account")]).into_response()
 }

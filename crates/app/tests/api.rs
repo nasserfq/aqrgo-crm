@@ -1365,3 +1365,15 @@ fn urlencode(s: &str) -> String {
         })
         .collect()
 }
+
+#[tokio::test]
+async fn the_app_downloads_the_persons_data() {
+    let (app, inbox) = app().await;
+    let me = sign_in(&app, &inbox, "nasser@example.com").await;
+    let (status, _) = call(&app, Method::GET, "/api/v1/me/export", None, None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let (status, export) = call(&app, Method::GET, "/api/v1/me/export", Some(&me), None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(export["account"]["email"], "nasser@example.com");
+    assert!(export["listings"].is_array());
+}
