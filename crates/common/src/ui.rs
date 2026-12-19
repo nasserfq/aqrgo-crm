@@ -39,3 +39,14 @@ const fn fnv1a(bytes: &[u8]) -> u64 {
     }
     hash
 }
+
+#[derive(Template)]
+#[template(path = "not_found.html")]
+struct NotFoundPage;
+
+/// The site's "page not found" page, in Arabic, styled, with a way home.
+pub fn not_found_html() -> String {
+    render(&NotFoundPage).unwrap_or_else(|_| {
+        "<!doctype html><html lang=\"ar\" dir=\"rtl\"><meta charset=\"utf-8\"><h1>الصفحة غير موجودة</h1><p><a href=\"/\">الصفحة الرئيسية</a></p></html>".to_string()
+    })
+}

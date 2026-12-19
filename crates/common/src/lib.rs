@@ -1,6 +1,9 @@
 //! Shared kernel: types and helpers every module may use.
 //! Nothing here knows about listings, auth or Telegram.
 
+// Lets shared templates name `common::...` from inside this crate too.
+extern crate self as common;
+
 pub mod dates;
 pub mod db;
 pub mod digits;

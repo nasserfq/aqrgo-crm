@@ -21,7 +21,7 @@
   <td class="status"><span class="pill {{ l.status }}">{{ l.status().label_ar() }}</span>{% if l.added_by != office && !l.added_by_name.is_empty() %}<small class="by">{{ l.added_by_name }}</small>{% endif %}</td>
 </tr>
 {% else %}{% if first_page %}
-<tr class="empty"><td colspan="19"><strong>{% if filtered %}لا توجد عروض تطابق بحثك{% else %}لا توجد عروض هنا بعد{% endif %}</strong>{% if filtered %}جرّب كلمة أخرى أو اختر «كل الحالات».<div class="empty-actions"><a class="btn" href="/">مسح البحث</a></div>{% else %}أضف عرضاً من الموقع، أو الصق رسالة الوسيط في بوت تيليجرام.<div class="empty-actions"><a class="btn primary" href="/listings/new">＋ إضافة عرض</a><a class="btn" href="/account">ربط تيليجرام</a></div>{% endif %}</td></tr>
+<tr class="empty"><td colspan="19"><strong>{% if filtered %}لا توجد عروض تطابق بحثك{% else %}لا توجد عروض هنا بعد{% endif %}</strong>{% if filtered %}جرّب كلمة أخرى أو اختر «كل الحالات».<div class="empty-actions"><a class="btn" href="/">مسح البحث</a></div>{% else %}أضف عرضاً من الموقع، أو أرسل رسالة الوسيط لبوت واتساب أو تيليجرام.<div class="empty-actions"><a class="btn primary" href="/listings/new">＋ إضافة عرض</a><a class="btn" href="/account">ربط واتساب وتيليجرام</a></div>{% endif %}</td></tr>
 {% endif %}{% endfor %}
 {% if let Some(url) = more_url %}
 <tr class="more no-print" data-total="{{ total }}"><td colspan="19"><span class="more-note">يظهر {{ shown }} من {{ total }} عرض</span><button type="button" class="btn" hx-get="{{ url }}" hx-target="closest tr" hx-swap="outerHTML" hx-trigger="click, revealed">عرض المزيد</button></td></tr>

@@ -10,6 +10,30 @@
     </div>
     {% if id.is_none() %}<p class="hint head-hint">اكتب ما تعرفه الآن، وأكمل الباقي لاحقاً.</p>{% endif %}
   </div>
+  {% if id.is_none() %}
+  <form method="post" action="/listings/read" class="paste-box" id="paste-box">
+    <label class="field wide"><span>الصق رسالة العرض كما وصلتك، والذكاء الاصطناعي يعبّئ الخانات</span>
+      <textarea id="paste-text" name="text" rows="3" maxlength="{{ crate::web::PASTE_MAX_CHARS }}" required placeholder="أرض للبيع بحي الملقا، مخطط 2456، قطعة 15، 625م، السعر 1,200,000">{{ paste }}</textarea>
+    </label>
+    {% if let Some(e) = paste_error %}<p class="error" role="alert">{{ e }}</p>{% endif %}
+    {% if let Some(n) = paste_note %}<p class="ok" role="status">{{ n }}</p>{% endif %}
+    <div class="paste-actions">
+      <button class="btn primary" type="submit">اقرأ الرسالة</button>
+      <small class="hint">لا يُحفظ شيء قبل أن تراجع الخانات وتضغط حفظ.</small>
+    </div>
+  </form>
+  <script>
+  // Text from the landing page's "try it" box, when it was too long to ride in the address.
+  (function () {
+    var t = document.getElementById('paste-text');
+    try {
+      var kept = sessionStorage.getItem('aqrgo_paste');
+      if (kept && t && !t.value) t.value = kept;
+      sessionStorage.removeItem('aqrgo_paste');
+    } catch (e) {}
+  })();
+  </script>
+  {% endif %}
   {% if let Some(err) = error %}<p class="error" role="alert">{{ err }}</p>{% endif %}
   {% if let Some(name) = added_by_name %}<p class="hint added-by">أضافه {{ name }}{% if !editable %}، ويعدّله هو أو مالك المكتب.{% endif %}</p>{% endif %}
   <form method="post" action="{% if let Some(i) = id %}/listings/{{ i }}{% else %}/listings/new{% endif %}" class="form-sections">
