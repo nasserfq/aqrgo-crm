@@ -36,6 +36,7 @@ The database and backups are on a netcup server outside Saudi Arabia; AWS (Bedro
 - Correction: `POST /account/name`, and every row is editable.
 - Deletion (hard delete, one transaction): `POST /account/delete` (web) and `DELETE /api/v1/me` (apps), `privacy::erase_account`. Rows the person added in another office stay with that office. Backups age out within 14 days.
 - Requests by email: answer within 30 days; note who asked, what was done and when.
+- The `/privacy` page does not mention complaining to SDAIA (Nasser's choice, 2026-12-19). The right exists in law regardless, so answer every request fully.
 
 ## Breach handling
 
