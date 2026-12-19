@@ -1,0 +1,30 @@
+# Signed-in smoke test of the live web app. Manual or on pushes to claude/*
+# branches that touch e2e/live. Uses the App Store review login (masked).
+name: Live site check
+on:
+  workflow_dispatch:
+  push:
+    branches: ['claude/**']
+    paths: ['e2e/live/**', '.github/workflows/live-check.yml']
+permissions:
+  contents: read
+concurrency:
+  group: live-check
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: e2e
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test -c live/live.config.ts
+        env:
+          LIVE_EMAIL: ${{ secrets.APP_REVIEW_EMAIL }}
+          LIVE_CODE: ${{ secrets.APP_REVIEW_CODE }}
