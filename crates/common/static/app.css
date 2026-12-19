@@ -1012,3 +1012,20 @@ td.status .by { display: block; margin-top: 4px; font-size: .75rem; color: var(-
 .grid tr.more td { text-align: center; color: var(--muted); padding: 16px; }
 .grid tr.more .more-note { margin-inline-end: 12px; }
 .grid tr.more .btn.htmx-request { opacity: .6; }
+
+/* QA pass (Dec 2026): long unbroken text (a pasted link, a long number) wraps
+   inside its cell or card instead of spilling over its neighbours. */
+.grid td, .team-who b { overflow-wrap: break-word; }
+.team-who span { white-space: nowrap; }
+/* Small phones: the four nav links get their own row, so none hides
+   behind a sideways scroll. */
+@media (max-width: 480px) {
+  .topbar { flex-wrap: wrap; row-gap: 4px; }
+  .topbar .who { margin-inline-start: auto; }
+  .topbar nav { order: 3; flex-basis: 100%; justify-content: space-between; overflow-x: visible; }
+}
+/* Wide screens: a very long value wraps at a readable width instead of
+   making one column wider than the screen. */
+@media screen and (min-width: 641px) {
+  .listings td { max-width: 40ch; }
+}

@@ -5,7 +5,7 @@ use std::sync::Arc;
 use axum::{
     http::{header, StatusCode},
     middleware,
-    response::IntoResponse,
+    response::{Html, IntoResponse, Response},
     routing::get,
     Router,
 };
@@ -331,24 +331,41 @@ async fn no_store(req: axum::extract::Request, next: middleware::Next) -> axum::
     res
 }
 
+/// Any address no route answers: an Arabic page with a way home, never the
+/// API's JSON or a blank body.
+async fn page_not_found() -> Response {
+    (
+        StatusCode::NOT_FOUND,
+        Html(concat!(
+            "<!doctype html><html lang=\"ar\" dir=\"rtl\"><head><meta charset=\"utf-8\">",
+            "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">",
+            "<title>الصفحة غير موجودة</title></head>",
+            "<body style=\"font-family:system-ui,sans-serif;padding:3rem 1rem;text-align:center\">",
+            "<h1>الصفحة غير موجودة</h1><p>تأكد من الرابط أو ارجع إلى الصفحة الرئيسية.</p>",
+            "<p><a href=\"/\">الصفحة الرئيسية</a></p></body></html>"
+        )),
+    )
+        .into_response()
+}
+
 /// The full HTTP app.
 pub fn router(m: &Modules) -> Router {
     let protected = listings::web::router(m.listings.clone())
         .merge(auth::web::account_router(m.auth_web.clone()))
         .merge(sites::web::settings_router(m.sites.clone()))
         .merge(teams::web::router(m.teams.clone()))
-        .layer(middleware::from_fn(no_store))
-        .layer(middleware::from_fn(tag_office))
+        .route_layer(middleware::from_fn(no_store))
+        .route_layer(middleware::from_fn(tag_office))
         // Runs after sign-in: puts the person in their office.
-        .layer(middleware::from_fn_with_state(
+        .route_layer(middleware::from_fn_with_state(
             m.teams.clone(),
             teams::web::place_in_office,
         ))
-        .layer(middleware::from_fn_with_state(
+        .route_layer(middleware::from_fn_with_state(
             m.auth_web.clone(),
             auth::web::require_user,
         ))
-        .layer(middleware::from_fn(auth::web::reject_cross_site));
+        .route_layer(middleware::from_fn(auth::web::reject_cross_site));
 
     // JSON API for the iOS and Android apps (bearer tokens, no cookies).
     let api = listings::api::router(m.listings.clone())
@@ -364,12 +381,12 @@ pub fn router(m: &Modules) -> Router {
                 )
                 .with_state(m.clone()),
         )
-        .layer(middleware::from_fn(tag_office))
-        .layer(middleware::from_fn_with_state(
+        .route_layer(middleware::from_fn(tag_office))
+        .route_layer(middleware::from_fn_with_state(
             m.teams.clone(),
             teams::web::place_in_office,
         ))
-        .layer(middleware::from_fn_with_state(
+        .route_layer(middleware::from_fn_with_state(
             m.auth_web.clone(),
             auth::api::require_token,
         ));
@@ -419,22 +436,23 @@ pub fn router(m: &Modules) -> Router {
         ));
     }
     // Agents' sites at <slug>.<domain> are answered before any CRM route.
-    app.layer(middleware::from_fn_with_state(
-        m.sites.clone(),
-        sites::web::subdomain,
-    ))
-    .layer(middleware::from_fn(security_headers))
-    // gzip or brotli for clients that ask (every browser): pages, CSS and
-    // JSON shrink 5 to 40 times, and nothing in front of us compresses.
-    .layer(
-        tower_http::compression::CompressionLayer::new()
-            .quality(tower_http::CompressionLevel::Fastest),
-    )
-    .layer(tower_http::trace::TraceLayer::new_for_http())
-    // Sentry: one hub per request (so breadcrumbs don't mix between users)
-    // and the request's method and route on each error (headers and query strings are scrubbed).
-    .layer(sentry::integrations::tower::SentryHttpLayer::new())
-    .layer(sentry::integrations::tower::NewSentryLayer::<
-        axum::extract::Request,
-    >::new_from_top())
+    app.fallback(page_not_found)
+        .layer(middleware::from_fn_with_state(
+            m.sites.clone(),
+            sites::web::subdomain,
+        ))
+        .layer(middleware::from_fn(security_headers))
+        // gzip or brotli for clients that ask (every browser): pages, CSS and
+        // JSON shrink 5 to 40 times, and nothing in front of us compresses.
+        .layer(
+            tower_http::compression::CompressionLayer::new()
+                .quality(tower_http::CompressionLevel::Fastest),
+        )
+        .layer(tower_http::trace::TraceLayer::new_for_http())
+        // Sentry: one hub per request (so breadcrumbs don't mix between users)
+        // and the request's method and route on each error (headers and query strings are scrubbed).
+        .layer(sentry::integrations::tower::SentryHttpLayer::new())
+        .layer(sentry::integrations::tower::NewSentryLayer::<
+            axum::extract::Request,
+        >::new_from_top())
 }

@@ -449,6 +449,16 @@ async fn certificates_are_only_approved_for_published_sites() {
 }
 
 #[tokio::test]
+async fn a_site_without_a_logo_answers_the_browsers_icon_request_quietly() {
+    // Browsers ask every site for /favicon.ico; a 404 there shows up as an
+    // error in every visitor's console.
+    let (app, inbox) = app().await;
+    agent_with_a_site(&app, &inbox).await;
+    let (status, _, _, _) = call(&app, on_host("alnukhba.localhost", "/favicon.ico")).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+}
+
+#[tokio::test]
 async fn an_agent_uploads_a_logo_for_their_site() {
     let (app, inbox) = app().await;
     let me = agent_with_a_site(&app, &inbox).await;
@@ -476,6 +486,12 @@ async fn an_agent_uploads_a_logo_for_their_site() {
         let bytes = res.into_body().collect().await.unwrap().to_bytes();
         assert_eq!(&bytes[..], png);
     }
+    let icon = app
+        .clone()
+        .oneshot(on_host("alnukhba.localhost", "/favicon.ico"))
+        .await
+        .unwrap();
+    assert_eq!(icon.status(), StatusCode::OK, "the logo is the site's icon");
     let (_, _, _, site) = call(&app, on_host("alnukhba.localhost", "/")).await;
     assert!(site.contains("src=\"/logo"));
     let res = app
@@ -502,6 +518,28 @@ async fn a_logo_that_is_too_big_says_so() {
     let (status, _, _, page) = call(&app, req).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
     assert!(page.contains("أكبر من"), "{page}");
+}
+
+#[tokio::test]
+async fn a_mistyped_address_shows_an_arabic_page_not_found() {
+    let (app, inbox) = app().await;
+    let me = sign_in(&app, &inbox, "lost@example.com").await;
+    for cookie in [None, Some(me.as_str())] {
+        for path in ["/nope", "/listings/9/oops", "/static/nope.css"] {
+            let (status, _, _, html) = call(&app, get(path, cookie)).await;
+            assert_eq!(
+                status,
+                StatusCode::NOT_FOUND,
+                "{path} signed in: {}",
+                cookie.is_some()
+            );
+            assert!(html.contains("الصفحة غير موجودة"), "{path}: {html}");
+            assert!(html.contains("href=\"/\""), "{path} links home");
+        }
+    }
+    // The apps' JSON API still asks for a token on its own routes.
+    let (status, _, _, _) = call(&app, get("/api/v1/listings", None)).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
 }
 
 #[tokio::test]
