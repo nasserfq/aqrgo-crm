@@ -33,6 +33,11 @@ pub struct SitesWeb {
 }
 
 impl SitesWeb {
+    /// The owner's site settings, if they made one (for their data export).
+    pub async fn own_site(&self, owner: i64) -> Result<Option<Site>, SitesError> {
+        self.service.get(owner).await
+    }
+
     /// See [`SitesService::forget_owner`].
     pub async fn forget_owner(&self, owner: i64) -> Result<(), sqlx::Error> {
         self.service.forget_owner(owner).await

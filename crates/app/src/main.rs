@@ -176,6 +176,26 @@ async fn run(cfg: Config) -> anyhow::Result<()> {
     });
     modules.extractor = extractor.clone();
     let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
+    {
+        // Personal data is kept only as long as it is needed (PDPL).
+        let sweep_modules = modules.clone();
+        let mut sweep_shutdown = shutdown_rx.clone();
+        tokio::spawn(async move {
+            loop {
+                if let Err(e) = sweep_modules.retention_sweep().await {
+                    tracing::warn!(error = %e, "retention sweep failed");
+                }
+                tokio::select! {
+                    changed = sweep_shutdown.changed() => {
+                        if changed.is_err() || *sweep_shutdown.borrow() {
+                            break;
+                        }
+                    }
+                    _ = tokio::time::sleep(Duration::from_secs(3600)) => {}
+                }
+            }
+        });
+    }
     if tg_api.is_some() || wa_api.is_some() {
         let auth_service = modules.auth_web.service.clone();
         let bot = telegram::Bot::new(

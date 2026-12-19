@@ -62,5 +62,27 @@
   <h2>موقعك</h2>
   <p class="muted">صفحة لمكتبك تعرض عروضك المتاحة وأزرار الاتصال وواتساب.</p>
   <a class="btn" href="/site">إعداد موقعي</a>
+
+  <h2 id="privacy">بياناتك وخصوصيتك</h2>
+  <p class="muted">حقوقك حسب نظام حماية البيانات الشخصية في المملكة. التفاصيل في <a class="link" href="/privacy">سياسة الخصوصية</a>.</p>
+
+  <form class="name-form" method="post" action="/account/name">
+    <label for="account-name">اسمك كما يظهر في الحساب</label>
+    <div class="row-actions">
+      <input id="account-name" name="name" maxlength="80" value="{{ user.name }}" autocomplete="name">
+      <button class="btn" type="submit">حفظ الاسم</button>
+    </div>
+  </form>
+
+  <p>نسخة كاملة من بياناتك (الحساب والمكاتب والعروض والموقع) في ملف واحد:</p>
+  <a id="export-my-data" class="btn" href="/account/export.json" download>تنزيل بياناتي</a>
+
+  <details class="account-delete">
+    <summary>حذف الحساب</summary>
+    <p>يُحذف حسابك وعروض مكتبك الشخصي وموقعك وجوالاتك المسجلة وربط تيليجرام وواتساب فوراً ونهائياً. العروض التي أضفتها في مكتب غيرك تبقى لذلك المكتب.</p>
+    <form method="post" action="/account/delete" onsubmit="return confirm('حذف الحساب وكل بياناته نهائياً؟')">
+      <button id="delete-account" class="btn danger" type="submit">حذف حسابي نهائياً</button>
+    </form>
+  </details>
 </section>
 {% endblock %}

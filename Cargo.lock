@@ -90,6 +90,7 @@ dependencies = [
  "aws-sdk-bedrockruntime",
  "aws-sdk-sesv2",
  "axum",
+ "axum-extra",
  "chrono",
  "common",
  "hex",

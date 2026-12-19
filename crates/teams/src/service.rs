@@ -523,6 +523,19 @@ impl TeamsService {
         Ok(r.rows_affected() > 0)
     }
 
+    /// Retention sweep: an invite holds the invited person's email, so it
+    /// goes 30 days after it was accepted or ran out.
+    pub async fn cleanup(&self) -> Result<(), sqlx::Error> {
+        sqlx::query(
+            "DELETE FROM teams.invites
+              WHERE expires_at < now() - interval '30 days'
+                 OR accepted_at < now() - interval '30 days'",
+        )
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
     /// Forgets a person whose account is being deleted: their memberships,
     /// and their personal office with its invites. The caller makes sure
     /// that office has no agents first.

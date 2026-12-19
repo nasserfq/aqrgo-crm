@@ -550,6 +550,104 @@ async fn the_privacy_policy_is_public() {
     assert!(html.contains("سياسة الخصوصية"));
     assert!(html.contains("nafa050@gmail.com"));
     assert!(html.contains("حذف الحساب"));
+    assert!(
+        html.contains("متوافق مع نظام حماية البيانات الشخصية (PDPL)"),
+        "the policy states PDPL compliance"
+    );
+    for right in [
+        "تنزيل بياناتي",
+        "التصحيح",
+        "سحب الموافقة",
+        "سدايا",
+        "خارج المملكة",
+        "كم نحتفظ بها",
+    ] {
+        assert!(html.contains(right), "the policy covers {right}");
+    }
+    let (_, _, _, landing) = call(&app, get("/", None)).await;
+    assert!(
+        landing.contains("href=\"/privacy#pdpl\""),
+        "the landing footer links the PDPL statement"
+    );
+}
+
+async fn add_row(app: &Router, me: &str, location: &str) {
+    let row = format!(
+        "offer_type={}&plan_no=1&plot_no=2&area=500&frontages=&location={}&price=&buyer={}&seller=&broker=&details=&listed_on=2026-12-19&status=available",
+        enc("أرض للبيع"), enc(location), enc("أبو فهد 0500000000")
+    );
+    let (status, _, _, _) = call(app, form("/listings/new", &row, Some(me))).await;
+    assert_eq!(status, StatusCode::SEE_OTHER);
+}
+
+#[tokio::test]
+async fn a_person_downloads_everything_kept_about_them_and_corrects_their_name() {
+    let (app, inbox) = app().await;
+    let me = sign_in(&app, &inbox, "nasser@example.com").await;
+    add_row(&app, &me, "حي النرجس").await;
+
+    let (_, _, _, account) = call(&app, get("/account", Some(&me))).await;
+    assert!(account.contains("href=\"/account/export.json\""));
+    assert!(account.contains("action=\"/account/delete\""));
+
+    let (status, _, location, _) = call(
+        &app,
+        form("/account/name", &format!("name={}", enc("ناصر")), Some(&me)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::SEE_OTHER);
+    assert_eq!(location.as_deref(), Some("/account"));
+
+    let res = app
+        .clone()
+        .oneshot(get("/account/export.json", Some(&me)))
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    assert!(res
+        .headers()
+        .get(header::CONTENT_DISPOSITION)
+        .unwrap()
+        .to_str()
+        .unwrap()
+        .starts_with("attachment"));
+    let body = res.into_body().collect().await.unwrap().to_bytes();
+    let export: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(export["account"]["email"], "nasser@example.com");
+    assert_eq!(export["account"]["name"], "ناصر");
+    assert_eq!(export["listings"][0]["location"], "حي النرجس");
+    assert_eq!(export["listings"][0]["buyer"], "أبو فهد 0500000000");
+    assert!(export["offices"].as_array().is_some_and(|o| !o.is_empty()));
+    let raw = String::from_utf8(body.to_vec()).unwrap();
+    let token = me.split('=').nth(1).unwrap();
+    assert!(!raw.contains(token), "the session token is not exported");
+
+    // Someone else's export holds none of it.
+    let other = sign_in(&app, &inbox, "other@example.com").await;
+    let (_, _, _, theirs) = call(&app, get("/account/export.json", Some(&other))).await;
+    assert!(!theirs.contains("حي النرجس") && !theirs.contains("nasser@example.com"));
+}
+
+#[tokio::test]
+async fn a_person_deletes_their_account_from_the_website() {
+    let (app, inbox) = app().await;
+    let me = sign_in(&app, &inbox, "nasser@example.com").await;
+    add_row(&app, &me, "حي العارض").await;
+
+    let (status, cookie, location, _) = call(&app, form("/account/delete", "", Some(&me))).await;
+    assert_eq!(status, StatusCode::SEE_OTHER);
+    assert_eq!(location.as_deref(), Some("/?deleted=1"));
+    assert!(cookie.is_some(), "the session cookie is cleared");
+
+    // The old session no longer opens anything.
+    let (status, _, location, _) = call(&app, get("/account", Some(&me))).await;
+    assert_eq!(status, StatusCode::SEE_OTHER);
+    assert_eq!(location.as_deref(), Some("/login"));
+
+    // Signing up again with the same email starts empty.
+    let again = sign_in(&app, &inbox, "nasser@example.com").await;
+    let (_, _, _, page) = call(&app, get("/", Some(&again))).await;
+    assert!(!page.contains("حي العارض"));
 }
 
 fn with_header(mut req: Request<Body>, name: &'static str, value: &str) -> Request<Body> {
