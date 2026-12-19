@@ -1,0 +1,36 @@
+# TEMPORARY: read-only production counts. Removed before the PR.
+name: tmp-prod-counts
+on:
+  push:
+    branches: [claude/project-thread-hulxj0]
+    paths: ['.github/workflows/tmp-prod-counts.yml']
+jobs:
+  counts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: appleboy/ssh-action@v1.2.0
+        env:
+          DEPLOY_DIR: ${{ vars.DEPLOY_DIR || '/opt/aqrgo-crm' }}
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          key: ${{ secrets.SSH_KEY }}
+          port: ${{ secrets.SSH_PORT || 22 }}
+          envs: DEPLOY_DIR
+          script: |
+            set -e
+            cd "$DEPLOY_DIR"
+            docker compose exec -T db psql -U crm crm -At -F ' = ' <<'SQL'
+            BEGIN READ ONLY;
+            SELECT 'users_total', count(*) FROM auth.users;
+            SELECT 'users_new_7d', count(*) FROM auth.users WHERE created_at > now() - interval '7 days';
+            SELECT 'users_new_30d', count(*) FROM auth.users WHERE created_at > now() - interval '30 days';
+            SELECT 'users_active_7d', count(*) FROM auth.users WHERE last_login_at > now() - interval '7 days';
+            SELECT 'users_with_telegram', count(*) FROM auth.users WHERE telegram_id IS NOT NULL;
+            SELECT 'offices_total', count(*) FROM teams.offices;
+            SELECT 'offices_with_agents', count(*) FROM (SELECT office_id FROM teams.memberships GROUP BY office_id HAVING count(*) > 1) t;
+            SELECT 'listings_total', count(*) FROM listings.listings;
+            SELECT 'listings_new_7d', count(*) FROM listings.listings WHERE created_at > now() - interval '7 days';
+            SELECT 'offices_with_listings', count(DISTINCT office_id) FROM listings.listings;
+            ROLLBACK;
+            SQL
