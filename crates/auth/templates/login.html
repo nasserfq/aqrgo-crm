@@ -10,7 +10,7 @@
 {% endblock %}
 {% block content %}
 <section class="auth-card">
-  <div class="auth-brand">{% include "logo_mark.html" %}<span class="l-brand-text" dir="ltr"><strong>AQRGO</strong> <span>CRM</span></span></div>
+  <a class="auth-brand" href="/" aria-label="AQRGO CRM">{% include "logo_mark.html" %}<span class="l-brand-text" dir="ltr"><strong>AQRGO</strong> <span>CRM</span></span></a>
   <p class="muted lede">جدول العروض العقارية، يُعبأ من الموقع أو من واتساب وتيليجرام</p>
   {% if let Some(err) = error %}<p class="error">{{ err }}</p>{% endif %}
 
@@ -47,9 +47,28 @@
     </form>
     <form method="post" action="/login/email" class="inline-form">
       <input type="hidden" name="email" value="{{ email }}">
-      <button class="link" type="submit">لم يصلك؟ أرسل رمزاً جديداً</button>
+      <button class="link" type="submit" id="resend" data-wait="60">لم يصلك؟ أرسل رمزاً جديداً</button>
       · <a class="link" href="/login">بريد آخر</a>
     </form>
   {% endif %}
+  <p class="auth-foot"><a href="/privacy">سياسة الخصوصية</a></p>
 </section>
+{% endblock %}
+{% block scripts %}
+<script>
+// A new code can be asked for after a short wait, counted down on the button.
+(function () {
+  var b = document.getElementById('resend');
+  if (!b) return;
+  var label = b.textContent, left = parseInt(b.dataset.wait, 10) || 0;
+  var tick = function () {
+    if (left <= 0) { b.disabled = false; b.textContent = label; return; }
+    b.disabled = true;
+    b.textContent = 'أرسل رمزاً جديداً بعد ' + left + ' ث';
+    left -= 1;
+    setTimeout(tick, 1000);
+  };
+  tick();
+})();
+</script>
 {% endblock %}

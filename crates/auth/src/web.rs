@@ -38,6 +38,11 @@ const DESKTOP_PREFIX: &str = "desktop.";
 /// Ties Apple's answer to the browser that asked. Apple posts the answer from
 /// its own site, so this cookie must be `SameSite=None` to come along.
 const APPLE_STATE_COOKIE: &str = "aqrgo_apple_state";
+/// The page a signed-out person asked for, so sign-in can take them back to it
+/// (e.g. the landing page's "try it" box opening the paste form).
+const NEXT_COOKIE: &str = "aqrgo_next";
+/// Longer addresses are not remembered (a cookie holds about 4 KB).
+const NEXT_MAX_LEN: usize = 3500;
 
 #[derive(Clone, Debug)]
 pub struct GoogleConfig {
@@ -243,8 +248,53 @@ pub async fn require_user(
         None if req.headers().contains_key("hx-request") => {
             (StatusCode::UNAUTHORIZED, [("hx-redirect", "/login")]).into_response()
         }
-        None => Redirect::to("/login").into_response(),
+        None => {
+            let wanted = req
+                .uri()
+                .path_and_query()
+                .map(|p| p.as_str())
+                .unwrap_or("/");
+            // Too long to keep whole: at least come back to the same page.
+            let jar = match (req.method() == axum::http::Method::GET)
+                .then(|| remembered_path(wanted).or_else(|| remembered_path(req.uri().path())))
+                .flatten()
+            {
+                Some(path) => jar.add(
+                    Cookie::build((NEXT_COOKIE, path))
+                        .path("/")
+                        .http_only(true)
+                        .secure(state.config.secure())
+                        .same_site(SameSite::Lax)
+                        .max_age(time::Duration::minutes(30))
+                        .build(),
+                ),
+                None => jar,
+            };
+            (jar, Redirect::to("/login")).into_response()
+        }
     }
+}
+
+/// A page of ours worth coming back to after sign-in: a local path, short
+/// enough for a cookie, and made only of characters a cookie may hold.
+fn remembered_path(p: &str) -> Option<String> {
+    let local = p.starts_with('/') && !p.starts_with("//") && !p.starts_with("/\\");
+    let cookie_safe = p
+        .bytes()
+        .all(|b| b.is_ascii_graphic() && !matches!(b, b';' | b',' | b'"' | b'\\'));
+    (local && cookie_safe && p.len() <= NEXT_MAX_LEN && p != "/").then(|| p.to_string())
+}
+
+/// Signs the person in and sends them to the page they were after, or home.
+fn signed_in(config: &WebConfig, jar: CookieJar, token: String) -> Response {
+    let to = jar
+        .get(NEXT_COOKIE)
+        .and_then(|c| remembered_path(c.value()))
+        .unwrap_or_else(|| "/".to_string());
+    let jar = jar
+        .remove(Cookie::build(NEXT_COOKIE).path("/").build())
+        .add(session_cookie(config, token));
+    (jar, Redirect::to(&to)).into_response()
 }
 
 fn session_cookie(config: &WebConfig, token: String) -> Cookie<'static> {
@@ -440,7 +490,7 @@ async fn verify_code(
         );
     }
     match s.service.verify_code(&f.email, &f.code).await {
-        Ok(token) => (jar.add(session_cookie(&s.config, token)), Redirect::to("/")).into_response(),
+        Ok(token) => signed_in(&s.config, jar, token),
         Err(e) => {
             if let AuthError::Db(_) = &e {
                 tracing::error!(error = %e, "verify_code failed");
@@ -682,9 +732,7 @@ async fn google_callback(
             .sign_in_verified_email(&user.email, &user.name)
             .await
         {
-            Ok(token) => {
-                (jar.add(session_cookie(&s.config, token)), Redirect::to("/")).into_response()
-            }
+            Ok(token) => signed_in(&s.config, jar, token),
             Err(AuthError::NotAllowed) => {
                 (jar, Redirect::to("/login?error=not_allowed")).into_response()
             }
@@ -844,7 +892,7 @@ async fn apple_callback(
         .sign_in_verified_email(&identity.email, name.trim())
         .await
     {
-        Ok(token) => (jar.add(session_cookie(&s.config, token)), Redirect::to("/")).into_response(),
+        Ok(token) => signed_in(&s.config, jar, token),
         Err(AuthError::NotAllowed) => {
             (jar, Redirect::to("/login?error=not_allowed")).into_response()
         }

@@ -30,6 +30,10 @@ impl auth::CodeMailer for Inbox {
 }
 
 async fn app() -> (Router, Inbox) {
+    app_with_ai(None).await
+}
+
+async fn app_with_ai(extractor: Option<Arc<dyn ai::LeadExtractor>>) -> (Router, Inbox) {
     let pool = testkit::fresh_pool().await;
     app::migrate(&pool).await.unwrap();
     let inbox = Inbox::default();
@@ -52,6 +56,8 @@ async fn app() -> (Router, Inbox) {
             verify_token: "verify-me".into(),
         }),
     );
+    let mut modules = modules;
+    modules.extractor = extractor;
     (app::router(&modules), inbox)
 }
 
@@ -843,4 +849,207 @@ async fn responses_are_compressed_for_browsers_that_ask() {
         .await
         .unwrap();
     assert!(res.headers().get(header::CONTENT_ENCODING).is_none());
+}
+
+fn cookies(res: &axum::response::Response) -> Vec<String> {
+    res.headers()
+        .get_all(header::SET_COOKIE)
+        .iter()
+        .map(|v| v.to_str().unwrap().to_string())
+        .collect()
+}
+
+#[tokio::test]
+async fn the_landing_try_box_lands_in_the_paste_box_after_sign_in() {
+    let (app, inbox) = app().await;
+    let lead = "أرض للبيع بالملقا 625م";
+    let wanted = format!("/listings/new?paste={}", enc(lead));
+
+    // Signed out: off to sign in, remembering where the person was going.
+    let res = app.clone().oneshot(get(&wanted, None)).await.unwrap();
+    assert_eq!(res.status(), StatusCode::SEE_OTHER);
+    let next = cookies(&res)
+        .into_iter()
+        .find(|c| c.starts_with("aqrgo_next="))
+        .expect("return path remembered");
+    assert!(next.contains("HttpOnly"), "{next}");
+    let next = next.split(';').next().unwrap().to_string();
+
+    // Sign in with an emailed code, carrying the browser's cookie.
+    call(&app, form("/login/email", "email=try%40example.com", None)).await;
+    let code = inbox.0.lock().unwrap().clone().unwrap();
+    let res = app
+        .clone()
+        .oneshot(form(
+            "/login/verify",
+            &format!("email=try%40example.com&code={code}"),
+            Some(&next),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::SEE_OTHER);
+    assert_eq!(
+        res.headers()
+            .get(header::LOCATION)
+            .unwrap()
+            .to_str()
+            .unwrap(),
+        wanted
+    );
+    let set = cookies(&res);
+    assert!(
+        set.iter().any(|c| c.starts_with("aqrgo_next=;")
+            || c.starts_with("aqrgo_next=") && c.contains("Max-Age=0")),
+        "return path forgotten: {set:?}"
+    );
+    let me = set
+        .iter()
+        .find(|c| c.starts_with("aqrgo_session="))
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_string();
+
+    let (status, _, _, page) = call(&app, get(&wanted, Some(&me))).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        page.contains("action=\"/listings/read\""),
+        "paste box shown"
+    );
+    assert!(page.contains(lead), "pasted text waits in the box");
+}
+
+#[tokio::test]
+async fn sign_in_never_returns_to_another_site() {
+    let (app, inbox) = app().await;
+    for evil in [
+        "aqrgo_next=//evil.example/x",
+        "aqrgo_next=https://evil.example",
+    ] {
+        call(&app, form("/login/email", "email=safe%40example.com", None)).await;
+        let code = inbox.0.lock().unwrap().clone().unwrap();
+        let (status, _, location, _) = call(
+            &app,
+            form(
+                "/login/verify",
+                &format!("email=safe%40example.com&code={code}"),
+                Some(evil),
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::SEE_OTHER);
+        assert_eq!(location.as_deref(), Some("/"), "{evil}");
+    }
+}
+
+struct FakeReader;
+
+#[async_trait::async_trait]
+impl ai::LeadExtractor for FakeReader {
+    async fn extract(
+        &self,
+        text: &str,
+        _today: chrono::NaiveDate,
+    ) -> Result<Vec<listings::ListingInput>, String> {
+        let row = |location: &str| listings::ListingInput {
+            offer_type: "أرض للبيع".into(),
+            location: location.into(),
+            plan_no: "2456".into(),
+            ..Default::default()
+        };
+        Ok(match text {
+            t if t.contains("عرضين") => vec![row("حي الملقا"), row("حي النرجس")],
+            t if t.contains("للبيع") => vec![row("حي الملقا")],
+            _ => vec![],
+        })
+    }
+}
+
+#[tokio::test]
+async fn the_web_paste_box_fills_the_new_row_form() {
+    let (app, inbox) = app_with_ai(Some(Arc::new(FakeReader))).await;
+    let me = sign_in(&app, &inbox, "paste@example.com").await;
+
+    let (status, _, _, page) = call(&app, get("/listings/new", Some(&me))).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(page.contains("اقرأ الرسالة"), "paste box on a new row");
+
+    let lead = "للبيع أرض بحي الملقا مخطط 2456";
+    let (status, _, _, page) = call(
+        &app,
+        form("/listings/read", &format!("text={}", enc(lead)), Some(&me)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        page.contains("value=\"حي الملقا\""),
+        "location filled: {page}"
+    );
+    assert!(page.contains("value=\"2456\""), "plan filled");
+    assert!(page.contains(lead), "pasted text kept");
+    assert!(page.contains("راجعها ثم اضغط حفظ"));
+
+    // Nothing was saved: the table is still empty.
+    let (_, _, _, table) = call(&app, get("/", Some(&me))).await;
+    assert!(table.contains("لا توجد عروض هنا بعد"));
+
+    let (_, _, _, page) = call(
+        &app,
+        form(
+            "/listings/read",
+            &format!("text={}", enc("عرضين للبيع")),
+            Some(&me),
+        ),
+    )
+    .await;
+    assert!(page.contains("وجدنا 2 عروض"), "{page}");
+
+    let (_, _, _, page) = call(
+        &app,
+        form(
+            "/listings/read",
+            &format!("text={}", enc("مرحبا")),
+            Some(&me),
+        ),
+    )
+    .await;
+    assert!(page.contains("ما لقينا عرضاً عقارياً"));
+
+    // Signed out, or from another site: no reading.
+    let (status, _, _, _) = call(&app, form("/listings/read", "text=x", None)).await;
+    assert_eq!(status, StatusCode::SEE_OTHER);
+}
+
+#[tokio::test]
+async fn the_web_paste_box_says_when_the_ai_is_off() {
+    let (app, inbox) = app().await;
+    let me = sign_in(&app, &inbox, "noai@example.com").await;
+    let (status, _, _, page) = call(
+        &app,
+        form(
+            "/listings/read",
+            &format!("text={}", enc("للبيع أرض")),
+            Some(&me),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(page.contains("عبّئ الخانات يدوياً"), "{page}");
+    assert!(page.contains("للبيع أرض"), "text kept to fill by hand");
+}
+
+#[tokio::test]
+async fn pages_ask_browsers_to_stay_on_https_and_404_wears_the_site_look() {
+    let (app, _) = app().await;
+    let res = app.clone().oneshot(get("/nope", None)).await.unwrap();
+    assert_eq!(
+        res.headers()
+            .get(header::STRICT_TRANSPORT_SECURITY)
+            .map(|v| v.to_str().unwrap()),
+        Some("max-age=31536000")
+    );
+    let html =
+        String::from_utf8(res.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap();
+    assert!(html.contains("/static/app.css"), "styled: {html}");
 }

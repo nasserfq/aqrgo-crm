@@ -198,25 +198,55 @@ async fn extract_listings(
     axum::Extension(user): axum::Extension<common::CurrentUser>,
     axum::Json(r): axum::Json<ExtractRequest>,
 ) -> axum::response::Response {
-    const MAX_CHARS: usize = 4000;
-    let text = r.text.trim();
-    if text.is_empty() {
-        return auth::api::error(StatusCode::UNPROCESSABLE_ENTITY, "الصق نص العرض أولاً");
+    match read_lead(&m, &user, &r.text).await {
+        Ok(drafts) => axum::Json(serde_json::json!({ "listings": drafts })).into_response(),
+        Err((status, msg)) => auth::api::error(status, msg),
     }
-    if text.chars().count() > MAX_CHARS {
-        return auth::api::error(
+}
+
+#[derive(serde::Deserialize)]
+struct PasteForm {
+    text: String,
+}
+
+/// The web form's paste box: same reading as the apps, then the new-row form
+/// comes back filled for the person to check and save.
+async fn read_paste(
+    axum::extract::State(m): axum::extract::State<Modules>,
+    axum::Extension(user): axum::Extension<common::CurrentUser>,
+    axum::Form(f): axum::Form<PasteForm>,
+) -> axum::response::Response {
+    let read = read_lead(&m, &user, &f.text)
+        .await
+        .map_err(|(_, msg)| msg.to_string());
+    listings::web::read_paste_page(user, f.text, read)
+}
+
+/// Reads one pasted lead with the AI (Jev + Bedrock), within the person's
+/// AI budget and [`EXTRACT_TIMEOUT`]. Errors carry an Arabic message.
+async fn read_lead(
+    m: &Modules,
+    user: &common::CurrentUser,
+    text: &str,
+) -> Result<Vec<listings::ListingInput>, (StatusCode, &'static str)> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Err((StatusCode::UNPROCESSABLE_ENTITY, "الصق نص العرض أولاً"));
+    }
+    if text.chars().count() > listings::web::PASTE_MAX_CHARS {
+        return Err((
             StatusCode::UNPROCESSABLE_ENTITY,
             "النص طويل جداً، الصق عرضاً واحداً",
-        );
+        ));
     }
     let Some(extractor) = &m.extractor else {
-        return auth::api::error(
+        return Err((
             StatusCode::SERVICE_UNAVAILABLE,
             "القراءة الآلية غير متاحة الآن، عبّئ الخانات يدوياً",
-        );
+        ));
     };
     if !m.ai_budget.allow(user.id, user.office) {
-        return auth::api::error(StatusCode::TOO_MANY_REQUESTS, "طلبات كثيرة، حاول بعد قليل");
+        return Err((StatusCode::TOO_MANY_REQUESTS, "طلبات كثيرة، حاول بعد قليل"));
     }
     let read = tokio::time::timeout(
         EXTRACT_TIMEOUT,
@@ -224,20 +254,20 @@ async fn extract_listings(
     )
     .await;
     match read {
-        Ok(Ok(drafts)) => axum::Json(serde_json::json!({ "listings": drafts })).into_response(),
+        Ok(Ok(drafts)) => Ok(drafts),
         Err(_) => {
-            tracing::warn!("app lead extraction timed out");
-            auth::api::error(
+            tracing::warn!("lead extraction timed out");
+            Err((
                 StatusCode::GATEWAY_TIMEOUT,
                 "استغرقت القراءة وقتاً طويلاً، حاول مرة أخرى أو عبّئ الخانات يدوياً",
-            )
+            ))
         }
         Ok(Err(e)) => {
-            tracing::warn!(error = %e, "app lead extraction failed");
-            auth::api::error(
+            tracing::warn!(error = %e, "lead extraction failed");
+            Err((
                 StatusCode::BAD_GATEWAY,
                 "تعذرت قراءة النص الآن، حاول مرة أخرى أو عبّئ الخانات يدوياً",
-            )
+            ))
         }
     }
 }
@@ -255,6 +285,10 @@ async fn security_headers(
     );
     h.entry(header::X_CONTENT_TYPE_OPTIONS)
         .or_insert_with(|| header::HeaderValue::from_static("nosniff"));
+    // Browsers only heed this over HTTPS; it keeps later visits off plain HTTP.
+    // No includeSubDomains: agents' sites live on subdomains with their own TLS.
+    h.entry(header::STRICT_TRANSPORT_SECURITY)
+        .or_insert_with(|| header::HeaderValue::from_static("max-age=31536000"));
     h.insert(
         header::REFERRER_POLICY,
         header::HeaderValue::from_static("strict-origin-when-cross-origin"),
@@ -298,18 +332,7 @@ async fn no_store(req: axum::extract::Request, next: middleware::Next) -> axum::
 /// Any address no route answers: an Arabic page with a way home, never the
 /// API's JSON or a blank body.
 async fn page_not_found() -> Response {
-    (
-        StatusCode::NOT_FOUND,
-        Html(concat!(
-            "<!doctype html><html lang=\"ar\" dir=\"rtl\"><head><meta charset=\"utf-8\">",
-            "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">",
-            "<title>الصفحة غير موجودة</title></head>",
-            "<body style=\"font-family:system-ui,sans-serif;padding:3rem 1rem;text-align:center\">",
-            "<h1>الصفحة غير موجودة</h1><p>تأكد من الرابط أو ارجع إلى الصفحة الرئيسية.</p>",
-            "<p><a href=\"/\">الصفحة الرئيسية</a></p></body></html>"
-        )),
-    )
-        .into_response()
+    (StatusCode::NOT_FOUND, Html(common::ui::not_found_html())).into_response()
 }
 
 /// The full HTTP app.
@@ -321,6 +344,7 @@ pub fn router(m: &Modules) -> Router {
         .merge(
             Router::new()
                 .route("/account/export.json", get(privacy::export_json))
+                .route("/listings/read", axum::routing::post(read_paste))
                 .route(
                     "/account/delete",
                     axum::routing::post(privacy::delete_account_web),

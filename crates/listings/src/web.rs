@@ -120,6 +120,11 @@ struct FormPage {
     added_by_name: Option<String>,
     /// Agents see other agents' rows read-only.
     editable: bool,
+    /// The paste box on a new row's form: the lead text as pasted.
+    paste: String,
+    /// What reading the paste found, or why it couldn't.
+    paste_note: Option<String>,
+    paste_error: Option<String>,
 }
 
 impl FormPage {
@@ -144,6 +149,9 @@ impl FormPage {
             suggestions: OFFER_TYPE_SUGGESTIONS,
             added_by_name: None,
             editable: true,
+            paste: String::new(),
+            paste_note: None,
+            paste_error: None,
         }
     }
 
@@ -374,14 +382,70 @@ async fn built_table(
     Ok(table)
 }
 
-async fn new_form(Extension(user): Extension<CurrentUser>) -> Result<Html<String>, WebError> {
-    page(&FormPage::new(
-        user,
-        None,
-        String::new(),
-        ListingInput::default(),
-        None,
-    ))
+#[derive(Deserialize, Default)]
+struct NewQuery {
+    /// Text from the landing page's "try it" box, put in the paste box.
+    #[serde(default)]
+    paste: String,
+}
+
+async fn new_form(
+    Extension(user): Extension<CurrentUser>,
+    Query(q): Query<NewQuery>,
+) -> Result<Html<String>, WebError> {
+    page(&FormPage {
+        paste: q.paste.trim().chars().take(PASTE_MAX_CHARS).collect(),
+        ..FormPage::new(user, None, String::new(), ListingInput::default(), None)
+    })
+}
+
+/// The most text the paste box reads at once (one lead message).
+pub const PASTE_MAX_CHARS: usize = 4000;
+
+/// The new-row form after its paste box was read: filled from the first row
+/// the AI found, with the pasted text kept so it can be fixed and read again.
+/// `read` is the rows found, or a message saying why there are none. Nothing
+/// is saved; the person checks the form and presses save.
+pub fn read_paste_page(
+    user: CurrentUser,
+    text: String,
+    read: Result<Vec<ListingInput>, String>,
+) -> Response {
+    let (input, paste_note, paste_error) = match read {
+        Ok(rows) => {
+            let found = rows.len();
+            match rows.into_iter().next() {
+                None => (
+                    ListingInput::default(),
+                    None,
+                    Some("ما لقينا عرضاً عقارياً في النص. عبّئ الخانات يدوياً أو الصق رسالة أوضح.".to_string()),
+                ),
+                Some(first) if found > 1 => (
+                    first,
+                    Some(format!(
+                        "وجدنا {found} عروض في الرسالة وعبّأنا أولها هنا. لإضافتها كلها مرة واحدة أرسل الرسالة لبوت واتساب أو تيليجرام."
+                    )),
+                    None,
+                ),
+                Some(first) => (
+                    first,
+                    Some("عبّأنا الخانات من الرسالة. راجعها ثم اضغط حفظ.".to_string()),
+                    None,
+                ),
+            }
+        }
+        Err(why) => (ListingInput::default(), None, Some(why)),
+    };
+    let form = FormPage {
+        paste: text.trim().chars().take(PASTE_MAX_CHARS).collect(),
+        paste_note,
+        paste_error,
+        ..FormPage::new(user, None, String::new(), input, None)
+    };
+    match page(&form) {
+        Ok(html) => html.into_response(),
+        Err(e) => e.into_response(),
+    }
 }
 
 async fn edit_form(

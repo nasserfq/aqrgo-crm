@@ -34,9 +34,9 @@
    <span class="ltag lrise" style="--dl:.1s"><b>جديد</b> أرسل العرض على واتساب أو تيليجرام</span>
    <h1 id="lh1">حوّل رسالة الوسيط.. ونرتّبها لك في جدولك.</h1>
    <p class="llead lrise">الصق العرض كما وصلك. الذكاء الاصطناعي يطلع الحي والمخطط والقطعة والمساحة والسعر في أعمدة، وأنت تراجع وتأكد بضغطة.</p>
-   <form class="ltry lrise" style="--dl:1.05s" action="/login" method="get">
+   <form class="ltry lrise" style="--dl:1.05s" action="/listings/new" method="get" id="ltry">
     <label class="sr-only" for="ltryin">الصق رسالة عرض عقاري</label>
-    <input id="ltryin" autocomplete="off" placeholder="أرض بالملقا، مخطط 2456، 625م">
+    <input id="ltryin" name="paste" required maxlength="4000" autocomplete="off" placeholder="أرض بالملقا، مخطط 2456، 625م">
     <button class="btn cta" type="submit">جرّبها <svg width="16" height="16" aria-hidden="true"><use href="#i-arr"/></svg></button>
    </form>
    <a class="lcue lrise" style="--dl:1.4s" href="#lfacts"><span>مرّر وشوف الرسالة تنزل في مكانها</span><i aria-hidden="true"></i></a>
@@ -123,7 +123,7 @@
 
 <section class="lsec">
  <div class="lhead lwrap" data-r><h2>في كل مكان تشتغل فيه.</h2><p>نفس الجدول، محدّث لحظيًا، على كل أجهزتك.</p></div>
- <div class="conv" data-r><div class="track" id="t1"></div><div class="track r" id="t2"></div></div>
+ <div class="conv" data-r><div class="track" id="t1"></div><div class="track r" id="t2" aria-hidden="true"></div></div>
 </section>
 
 <section class="lsec" id="features">
@@ -135,7 +135,7 @@
    <div class="tile t2 liquid" data-r style="--s:1"><h3>التاريخ بتقويمين</h3><p>كل عرض مؤرخ هجري وميلادي.</p><div class="flip"><span id="hij">الهجري</span><span id="greg">الميلادي</span></div></div>
    <div class="tile t3 liquid" data-r style="--s:2"><h3>حالة كل عرض</h3><p>غيّرها بضغطة من الجدول أو البوت.</p><div class="cycle"><span class="pill available">متاح</span><span class="pill reserved">محجوز</span><span class="pill sold">مباع</span></div></div>
    <div class="tile t4 liquid" data-r style="--s:3"><h3>بحث فوري</h3><p>اكتب رقم مخطط أو اسم حي، والجدول يتصفى وأنت تكتب.</p><div class="lsq" aria-hidden="true"><i style="--i:0"></i><i style="--i:1"></i><i style="--i:2"></i><i style="--i:3"></i><i style="--i:4"></i></div></div>
-   <div class="tile t5 liquid" data-r style="--s:4"><h3>دخول بدون كلمة مرور</h3><p>Google أو Apple أو رمز يوصل بريدك، وكلها توصلك لنفس الحساب.</p></div>
+   <div class="tile t5 liquid" data-r style="--s:4"><h3>دخول بدون كلمة مرور</h3><p>Google أو رمز يوصل بريدك، وApple في تطبيق الآيفون، وكلها توصلك لنفس الحساب.</p></div>
   </div>
  </div>
 </section>
@@ -147,7 +147,7 @@
    <div class="q"><button type="button" aria-expanded="false" aria-controls="fa0">كيف أرسل العرض؟<svg aria-hidden="true"><use href="#i-plus"/></svg></button><div class="a" id="fa0"><div><p>أعد توجيه رسالة الوسيط لبوت AQRGO على واتساب، أو الصقها في بوت تيليجرام. وتقدر تضيف العرض يدويًا من الجدول.</p></div></div></div>
    <div class="q"><button type="button" aria-expanded="false" aria-controls="fa1">هل لازم أكتب العرض بصيغة معينة؟<svg aria-hidden="true"><use href="#i-plus"/></svg></button><div class="a" id="fa1"><div><p>لا. انسخ الرسالة كما هي. الذكاء الاصطناعي يقرأ العربي العامي ويوزع البيانات على الأعمدة، وأنت تراجع قبل الحفظ.</p></div></div></div>
    <div class="q"><button type="button" aria-expanded="false" aria-controls="fa2">مين يشوف عروضي؟<svg aria-hidden="true"><use href="#i-plus"/></svg></button><div class="a" id="fa2"><div><p>أنت فقط. كل حساب له جدوله الخاص، وما يظهر شي للعامة إلا العروض اللي تختارها لموقع مكتبك.</p></div></div></div>
-   <div class="q"><button type="button" aria-expanded="false" aria-controls="fa3">كيف أسجل دخول؟<svg aria-hidden="true"><use href="#i-plus"/></svg></button><div class="a" id="fa3"><div><p>بحساب Google أو Apple، أو برمز من 6 أرقام يوصلك على بريدك. كلها توصلك لنفس الحساب.</p></div></div></div>
+   <div class="q"><button type="button" aria-expanded="false" aria-controls="fa3">كيف أسجل دخول؟<svg aria-hidden="true"><use href="#i-plus"/></svg></button><div class="a" id="fa3"><div><p>بحساب Google أو برمز من 6 أرقام يوصلك على بريدك، وفي تطبيق الآيفون بحساب Apple أيضاً. كلها توصلك لنفس الحساب.</p></div></div></div>
    <div class="q"><button type="button" aria-expanded="false" aria-controls="fa4">أقدر أستخدمه من الجوال؟<svg aria-hidden="true"><use href="#i-plus"/></svg></button><div class="a" id="fa4"><div><p>نعم، فيه تطبيق للآيفون وتطبيق لسطح المكتب، والموقع يشتغل على أي جوال.</p></div></div></div>
   </div>
  </div>
@@ -168,11 +168,11 @@
 <footer class="lfoot">
  <div class="lwrap">
   <div class="lfoot-grid">
-   <div><a class="brand" href="/">{% include "logo_mark.html" %}<span class="l-brand-text" dir="ltr"><strong>AQRGO</strong> <span>CRM</span></span></a><p style="margin-top:12px;max-width:36ch">جدول عروضك العقارية من رسائل واتساب وتيليجرام.</p></div>
+   <div><a class="brand" href="/" aria-label="AQRGO CRM">{% include "logo_mark.html" %}<span class="l-brand-text" dir="ltr"><strong>AQRGO</strong> <span>CRM</span></span></a><p style="margin-top:12px;max-width:36ch">جدول عروضك العقارية من رسائل واتساب وتيليجرام.</p></div>
    <div><h4>المنتج</h4><a href="#how">كيف يشتغل</a><a href="#features">المزايا</a><a href="#faq">الأسئلة</a></div>
    <div><h4>الحساب</h4><a href="/login">تسجيل الدخول</a><a href="/privacy">الخصوصية</a></div>
   </div>
-  <div class="lcopy">© 2026 AQRGO · <a class="pdpl-badge" href="/privacy#pdpl">متوافق مع نظام حماية البيانات الشخصية (PDPL)</a></div>
+  <div class="lcopy"><span>© 2026 AQRGO</span><a class="pdpl-badge" href="/privacy#pdpl">متوافق مع نظام حماية البيانات الشخصية (PDPL)</a></div>
  </div>
 </footer>
 {% endblock %}
@@ -445,7 +445,14 @@
   var chips = [["i-send","بوت تيليجرام"],["i-chat","بوت واتساب"],["i-globe","الويب"],["i-phone","آيفون"],["i-laptop","ماك"],["i-laptop","ويندوز"],["i-laptop","لينكس"],["i-globe","موقع مكتبك"],["i-grid","طباعة وتصدير Excel"]];
   var chip = function (c) { return '<span class="chip"><svg aria-hidden="true"><use href="#' + c[0] + '"/></svg>' + esc(c[1]) + "</span>"; };
   var a1 = chips.map(chip).join(""), a2 = chips.slice().reverse().map(chip).join("");
-  $("#t1").innerHTML = a1 + a1; $("#t2").innerHTML = a2 + a2;
+  // The second copy only keeps the belt seamless; screen readers hear the list once.
+  $("#t1").innerHTML = a1 + '<span class="dup" aria-hidden="true">' + a1 + "</span>"; $("#t2").innerHTML = a2 + a2;
+
+  // Keep the pasted text for after sign-in, in case it was too long for the address.
+  var tryForm = $("#ltry");
+  if (tryForm) tryForm.addEventListener("submit", function () {
+    try { sessionStorage.setItem("aqrgo_paste", $("#ltryin").value); } catch (e) {}
+  });
 
   // Today's date in both calendars.
   try {
