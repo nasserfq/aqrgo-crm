@@ -113,7 +113,7 @@ struct CodeEmailHtml<'a> {
 pub fn login_code_email(to: &str, code: &str, public_url: &str) -> mailer::Email {
     let public_url = public_url.trim_end_matches('/');
     let text = format!(
-        "رمز الدخول إلى AQRGO CRM هو: {code}\n\nالرمز صالح لمدة {CODE_TTL_MINUTES} دقائق. إذا لم تطلبه فتجاهل هذه الرسالة.\n\nYour AQRGO CRM sign-in code is {code}"
+        "رمز الدخول إلى AQRGO هو: {code}\n\nالرمز صالح لمدة {CODE_TTL_MINUTES} دقائق. إذا لم تطلبه فتجاهل هذه الرسالة.\n\nYour AQRGO sign-in code is {code}"
     );
     let html = CodeEmailHtml {
         code,

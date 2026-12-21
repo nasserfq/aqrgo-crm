@@ -215,6 +215,8 @@ jobs:
               echo "Created $DEPLOY_DIR/.env from .env.example"
             fi
             chmod 600 .env
+            # The product is no longer called "AQRGO CRM": rename the email sender, keeping its address.
+            sed -i "s|^MAIL_FROM=\([\"']\?\)AQRGO CRM |MAIL_FROM=\1AQRGO |" .env
             # The public address is set here so changing it needs no server edits.
             DOMAIN="$APP_DOMAIN"; PUBLIC_URL="https://$APP_DOMAIN"
             # Secrets kept in GitHub are written into .env so they never live in the repo.

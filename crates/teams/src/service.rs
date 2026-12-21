@@ -111,7 +111,7 @@ pub fn invite_email(to: &str, office_name: &str, token: &str, public_url: &str) 
     let public_url = public_url.trim_end_matches('/');
     let link = format!("{public_url}/join/{token}");
     let text = format!(
-        "دعاك {office_name} للانضمام إلى فريقه في AQRGO CRM.\n\nافتح هذا الرابط لقبول الدعوة (صالح {INVITE_DAYS} أيام):\n{link}\n\nإذا لم تتوقع هذه الدعوة فتجاهل الرسالة.\n\nYou have been invited to join {office_name} on AQRGO CRM: {link}"
+        "دعاك {office_name} للانضمام إلى مكتبه في AQRGO.\n\nافتح هذا الرابط لقبول الدعوة (صالح {INVITE_DAYS} أيام):\n{link}\n\nإذا لم تتوقع هذه الدعوة فتجاهل الرسالة.\n\nYou have been invited to join {office_name} on AQRGO: {link}"
     );
     let html = InviteEmailHtml {
         office_name,
