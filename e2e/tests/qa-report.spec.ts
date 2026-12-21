@@ -30,19 +30,15 @@ test('the landing "try it" box carries the paste through sign-in into the paste 
   await expect(paste).toHaveValue(LEAD);
 });
 
-test('signed-in pages: brand reads AQRGO CRM and the nav names both bots', async ({ page }) => {
+test('signed-in pages: brand reads AQRGO alone and the nav names both bots', async ({ page }) => {
   await signIn(page, freshEmail('brand'));
-  const order = await page.locator('.topbar .brand bdi').evaluate((b) => {
-    const crm = b.querySelector('span')!.getBoundingClientRect();
-    return crm.left - b.getBoundingClientRect().left;
-  });
-  expect(order, 'CRM comes after AQRGO, left to right').toBeGreaterThan(20);
+  await expect(page.locator('.topbar .brand bdi')).toHaveText('AQRGO');
   await expect(page.getByRole('link', { name: 'ربط واتساب وتيليجرام' })).toBeVisible();
 });
 
 test('login page links home and to the privacy policy, and the resend link waits', async ({ page }) => {
   await page.goto('/login');
-  await expect(page.getByRole('link', { name: 'AQRGO CRM', exact: true })).toHaveAttribute('href', '/');
+  await expect(page.getByRole('link', { name: 'AQRGO', exact: true })).toHaveAttribute('href', '/');
   await expect(page.getByRole('link', { name: 'سياسة الخصوصية' })).toHaveAttribute('href', '/privacy');
 
   await page.getByLabel('البريد الإلكتروني').fill(freshEmail('resend'));

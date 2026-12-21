@@ -391,7 +391,7 @@ impl Bot {
 
         let Some(user) = self.linked_user(channel, from).await? else {
             let msg = format!(
-                "مرحباً 👋 هذا بوت AQRGO CRM.\nلاستخدامه اربط حسابك أولاً: افتح الموقع ← حسابي ← {}.",
+                "مرحباً 👋 هذا بوت AQRGO، يرتّب عروضك العقارية في جدولك.\nلاستخدامه اربط حسابك أولاً: افتح الموقع ← حسابي ← {}.",
                 link_label(channel)
             );
             return self.send(out, chat, &msg, Buttons::None).await.map(|_| ());
