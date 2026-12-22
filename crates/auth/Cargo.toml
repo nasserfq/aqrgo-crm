@@ -23,6 +23,7 @@ async-trait.workspace = true
 reqwest.workspace = true
 jsonwebtoken.workspace = true
 mailer.workspace = true
+seo.workspace = true
 time = "0.3"
 
 [dev-dependencies]

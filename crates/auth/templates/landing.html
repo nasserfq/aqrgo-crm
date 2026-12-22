@@ -1,5 +1,21 @@
 {% extends "base.html" %}
-{% block title %}جدول عروضك العقارية من رسائل الواتساب{% endblock %}
+{% block title %}دفتر عروضك العقارية من رسائل واتساب وتيليجرام{% endblock %}
+{% block description %}{{ seo::DESCRIPTION_AR }}{% endblock %}
+{% block head %}
+<link rel="canonical" href="{{ base }}/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="AQRGO">
+<meta property="og:locale" content="ar_SA">
+<meta property="og:url" content="{{ base }}/">
+<meta property="og:title" content="AQRGO · دفتر عروضك العقارية">
+<meta property="og:description" content="الصق رسالة العرض، وتنزل في جدولك. من واتساب وتيليجرام إلى جدول مرتب.">
+<meta property="og:image" content="{{ base }}/static/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="AQRGO: دفتر عروضك العقارية">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{{ json_ld|safe }}</script>
+{% endblock %}
 {% block body_class %}landing no-js{% endblock %}
 {% block nav %}
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
@@ -144,12 +160,8 @@
  <div class="lwrap">
   <div class="lhead" data-r><h2>إجابات مباشرة.</h2><p>كيف يوصل العرض، وش يصير لبياناتك، وكيف تبدأ.</p></div>
   <div class="lfaq" data-r>
-   <div class="q"><button type="button" aria-expanded="false" aria-controls="fa0">كيف أرسل العرض؟<svg aria-hidden="true"><use href="#i-plus"/></svg></button><div class="a" id="fa0"><div><p>أعد توجيه رسالة الوسيط لبوت AQRGO على واتساب، أو الصقها في بوت تيليجرام. وتقدر تضيف العرض يدويًا من الجدول.</p></div></div></div>
-   <div class="q"><button type="button" aria-expanded="false" aria-controls="fa1">هل لازم أكتب العرض بصيغة معينة؟<svg aria-hidden="true"><use href="#i-plus"/></svg></button><div class="a" id="fa1"><div><p>لا. انسخ الرسالة كما هي. الذكاء الاصطناعي يقرأ العربي العامي ويوزع البيانات على الأعمدة، وأنت تراجع قبل الحفظ.</p></div></div></div>
-   <div class="q"><button type="button" aria-expanded="false" aria-controls="fa2">مين يشوف عروضي؟<svg aria-hidden="true"><use href="#i-plus"/></svg></button><div class="a" id="fa2"><div><p>أنت فقط. كل حساب له جدوله الخاص، وما يظهر شي للعامة إلا العروض اللي تختارها لموقع مكتبك.</p></div></div></div>
-   <div class="q"><button type="button" aria-expanded="false" aria-controls="fa3">كيف أسجل دخول؟<svg aria-hidden="true"><use href="#i-plus"/></svg></button><div class="a" id="fa3"><div><p>بحساب Google أو برمز من 6 أرقام يوصلك على بريدك، وفي تطبيق الآيفون بحساب Apple أيضاً. كلها توصلك لنفس الحساب.</p></div></div></div>
-   <div class="q"><button type="button" aria-expanded="false" aria-controls="fa4">أقدر أستخدمه من الجوال؟<svg aria-hidden="true"><use href="#i-plus"/></svg></button><div class="a" id="fa4"><div><p>نعم، فيه تطبيق للآيفون وتطبيق لسطح المكتب، والموقع يشتغل على أي جوال.</p></div></div></div>
-  </div>
+   {% for f in faq %}<div class="q"><button type="button" aria-expanded="false" aria-controls="fa{{ loop.index0 }}">{{ f.question }}<svg aria-hidden="true"><use href="#i-plus"/></svg></button><div class="a" id="fa{{ loop.index0 }}"><div><p>{{ f.answer }}</p></div></div></div>
+   {% endfor %}</div>
  </div>
 </section>
 

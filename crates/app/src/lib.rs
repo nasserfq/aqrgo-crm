@@ -417,6 +417,7 @@ pub fn router(m: &Modules) -> Router {
         // Apple posts its answer from its own site; see `apple_callback_router`.
         .merge(auth::web::apple_callback_router(m.auth_web.clone()))
         .merge(sites::web::public_router(m.sites.clone()))
+        .merge(seo::router(seo::Site::new(&m.auth_web.config.public_url)))
         .merge(teams::web::public_router(m.teams.clone()))
         .merge(protected)
         .merge(auth::api::public_router(m.auth_web.clone()))
@@ -438,6 +439,8 @@ pub fn router(m: &Modules) -> Router {
     }
     // Agents' sites at <slug>.<domain> are answered before any CRM route.
     app.fallback(page_not_found)
+        // Inside the agents' sites layer: only main-host pages get `noindex`.
+        .layer(middleware::from_fn(seo::noindex_private))
         .layer(middleware::from_fn_with_state(
             m.sites.clone(),
             sites::web::subdomain,
