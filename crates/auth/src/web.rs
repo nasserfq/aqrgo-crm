@@ -243,7 +243,7 @@ pub async fn require_user(
             next.run(req).await
         }
         None if req.method() == axum::http::Method::GET && req.uri().path() == "/" => {
-            render(&LandingPage)
+            render(&LandingPage::new(&state.config.public_url))
         }
         None if req.headers().contains_key("hx-request") => {
             (StatusCode::UNAUTHORIZED, [("hx-redirect", "/login")]).into_response()
@@ -316,18 +316,62 @@ fn time_days(d: i64) -> time::Duration {
 #[template(path = "privacy.html")]
 struct PrivacyPage {
     contact: String,
+    /// The public address, for the canonical link.
+    base: String,
 }
 
 async fn privacy_page(State(s): State<AuthWeb>) -> Response {
     render(&PrivacyPage {
         contact: s.config.contact_email(),
+        base: seo::Site::new(&s.config.public_url).base().to_string(),
     })
 }
 
 /// The public front page, shown at `/` to visitors who are not signed in.
 #[derive(Template)]
 #[template(path = "landing.html")]
-struct LandingPage;
+struct LandingPage {
+    /// The public address, for the canonical link and share card.
+    base: String,
+    faq: &'static [seo::Faq],
+    /// Structured data (JSON-LD), already safe inside `<script>`.
+    json_ld: String,
+}
+
+impl LandingPage {
+    fn new(public_url: &str) -> Self {
+        let site = seo::Site::new(public_url);
+        Self {
+            base: site.base().to_string(),
+            faq: LANDING_FAQ,
+            json_ld: seo::landing_json_ld(&site, LANDING_FAQ),
+        }
+    }
+}
+
+/// The front page's questions; also sent to search engines as FAQPage data.
+const LANDING_FAQ: &[seo::Faq] = &[
+    seo::Faq {
+        question: "كيف أرسل العرض؟",
+        answer: "أعد توجيه رسالة الوسيط لبوت AQRGO على واتساب، أو الصقها في بوت تيليجرام. وتقدر تضيف العرض يدويًا من الجدول.",
+    },
+    seo::Faq {
+        question: "هل لازم أكتب العرض بصيغة معينة؟",
+        answer: "لا. انسخ الرسالة كما هي. الذكاء الاصطناعي يقرأ العربي العامي ويوزع البيانات على الأعمدة، وأنت تراجع قبل الحفظ.",
+    },
+    seo::Faq {
+        question: "مين يشوف عروضي؟",
+        answer: "أنت فقط. كل حساب له جدوله الخاص، وما يظهر شي للعامة إلا العروض اللي تختارها لموقع مكتبك.",
+    },
+    seo::Faq {
+        question: "كيف أسجل دخول؟",
+        answer: "بحساب Google أو برمز من 6 أرقام يوصلك على بريدك، وفي تطبيق الآيفون بحساب Apple أيضاً. كلها توصلك لنفس الحساب.",
+    },
+    seo::Faq {
+        question: "أقدر أستخدمه من الجوال؟",
+        answer: "نعم، فيه تطبيق للآيفون وتطبيق لسطح المكتب، والموقع يشتغل على أي جوال.",
+    },
+];
 
 #[derive(Template)]
 #[template(path = "login.html")]

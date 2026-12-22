@@ -1053,3 +1053,56 @@ async fn pages_ask_browsers_to_stay_on_https_and_404_wears_the_site_look() {
         String::from_utf8(res.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap();
     assert!(html.contains("/static/app.css"), "styled: {html}");
 }
+
+/// Search engines and AI assistants see a described, indexable front page and
+/// the crawl files; private pages say `noindex`.
+#[tokio::test]
+async fn public_pages_carry_search_metadata_and_private_ones_noindex() {
+    let (app, _) = app().await;
+
+    let res = app
+        .clone()
+        .oneshot(Request::get("/").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    assert!(res.headers().get("x-robots-tag").is_none());
+    let body =
+        String::from_utf8(res.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap();
+    assert!(body.contains(r#"<meta name="description" content="دفتر عروضك العقارية"#));
+    assert!(body.contains(r#"<link rel="canonical" href="http://localhost/">"#));
+    assert!(body.contains(r#"<meta property="og:image" content="http://localhost/static/og.png">"#));
+    let ld = body
+        .split(r#"<script type="application/ld+json">"#)
+        .nth(1)
+        .and_then(|rest| rest.split("</script>").next())
+        .unwrap();
+    let ld: serde_json::Value = serde_json::from_str(ld).unwrap();
+    assert_eq!(ld["@graph"][3]["mainEntity"].as_array().unwrap().len(), 5);
+    // The questions on the page are the ones in the data.
+    assert!(body.contains("مين يشوف عروضي؟"));
+
+    let res = app
+        .clone()
+        .oneshot(Request::get("/login").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(res.headers().get("x-robots-tag").unwrap(), "noindex");
+
+    let (status, _, _, robots) = call(
+        &app,
+        Request::get("/robots.txt").body(Body::empty()).unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(robots.contains("Sitemap: http://localhost/sitemap.xml"));
+    let (status, _, _, _) = call(
+        &app,
+        Request::get("/sitemap.xml").body(Body::empty()).unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _, _, _) =
+        call(&app, Request::get("/llms.txt").body(Body::empty()).unwrap()).await;
+    assert_eq!(status, StatusCode::OK);
+}

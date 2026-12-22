@@ -14,6 +14,7 @@ See [docs/spec.md](docs/spec.md) for what was agreed.
 | `whatsapp` | schema `whatsapp` | WhatsApp Cloud API webhook (signed), replies as buttons and lists |
 | `ai` | — | Amazon Bedrock lead extraction, plus optional TypeSafe Jev judgments (is it a lead, الحالة) |
 | `sites` | schema `sites` | Each user's public one-page website (موقعي): company profile, Fal licence, contact buttons and their available listings |
+| `seo` | — | robots.txt (search and AI crawlers allowed), sitemap.xml, llms.txt, share image, JSON-LD, `noindex` on private pages |
 | `jobs` | schema `jobs` | Postgres job queue + worker |
 | `mailer` | — | Sends email via AWS SES from a job |
 | `common` | — | Shared types, Hijri dates, Arabic digits, layout |
