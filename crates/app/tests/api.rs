@@ -1377,3 +1377,73 @@ async fn the_app_downloads_the_persons_data() {
     assert_eq!(export["account"]["email"], "nasser@example.com");
     assert!(export["listings"].is_array());
 }
+
+/// The app's edit screen used to overwrite whatever was saved after it opened
+/// the row (another phone, the web, a colleague). It now sends the version it
+/// opened; a stale save is refused with the row as it is now.
+#[tokio::test]
+async fn a_stale_save_from_the_app_never_overwrites_a_newer_one() {
+    let (app, inbox) = app().await;
+    let me = sign_in(&app, &inbox, "stale@example.com").await;
+    let (_, row) = call(
+        &app,
+        Method::POST,
+        "/api/v1/listings",
+        Some(&me),
+        Some(json!({ "offer_type": "أرض للبيع" })),
+    )
+    .await;
+    let uri = format!("/api/v1/listings/{}", row["id"]);
+    let (_, opened) = call(&app, Method::GET, &uri, Some(&me), None).await;
+    let seen = opened["version"]
+        .as_i64()
+        .expect("rows carry their version");
+
+    // The web (or another phone) saves first.
+    let (status, newer) = call(
+        &app,
+        Method::PUT,
+        &uri,
+        Some(&me),
+        Some(json!({ "offer_type": "أرض للبيع", "price": "111", "seen": seen })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{newer}");
+    assert_ne!(newer["version"], opened["version"]);
+
+    // This phone still holds the old version: refused, told what is saved now.
+    let (status, body) = call(
+        &app,
+        Method::PUT,
+        &uri,
+        Some(&me),
+        Some(json!({ "offer_type": "أرض للبيع", "price": "222", "seen": seen })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert!(body["error"].as_str().unwrap().contains("تغيّر هذا العرض"));
+    assert_eq!(body["current"]["price"], "111");
+
+    // Saving again with the version it was just shown means "mine wins".
+    let (status, body) = call(
+        &app,
+        Method::PUT,
+        &uri,
+        Some(&me),
+        Some(json!({ "offer_type": "أرض للبيع", "price": "222", "seen": body["current"]["version"] })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["price"], "222");
+
+    // Older app builds send no version and keep working as before.
+    let (status, _) = call(
+        &app,
+        Method::PUT,
+        &uri,
+        Some(&me),
+        Some(json!({ "offer_type": "أرض للبيع", "price": "333" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+}

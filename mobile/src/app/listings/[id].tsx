@@ -1,10 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
+import { useState } from 'react';
 import { ActivityIndicator, Alert, View } from 'react-native';
 
 import { ListingForm, toInput } from '../../components/ListingForm';
 import { Note } from '../../components/ui';
-import type { ListingInput } from '../../lib/api';
+import { staleCurrent, type ListingInput } from '../../lib/api';
 import { useSession } from '../../lib/session';
 import { useColors } from '../../lib/theme';
 
@@ -26,7 +27,17 @@ export default function EditListing() {
     await qc.invalidateQueries({ queryKey: ['listings'] });
     qc.removeQueries({ queryKey: ['listing', listingId] });
   };
-  const save = useMutation({ mutationFn: (input: ListingInput) => api.updateListing(listingId, input), onSuccess: done });
+  // The version this screen is editing. A save refused because someone saved
+  // the row first moves it on to theirs, so pressing Save again means "mine wins".
+  const [seen, setSeen] = useState<number | undefined>(undefined);
+  const save = useMutation({
+    mutationFn: (input: ListingInput) => api.updateListing(listingId, input, seen ?? listing.data?.version),
+    onSuccess: done,
+    onError: (e) => {
+      const now = staleCurrent(e);
+      if (now?.version !== undefined) setSeen(now.version);
+    },
+  });
   const remove = useMutation({ mutationFn: () => api.deleteListing(listingId), onSuccess: done });
 
   const listing = useQuery({

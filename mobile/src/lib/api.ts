@@ -55,13 +55,15 @@ export type Listing = {
   added_by_name?: string;
   /** False for a row another agent added: only they or the office owner edit it. */
   can_edit?: boolean;
+  /** When it was last saved; sent back as `seen` with an edit. Older servers leave it out. */
+  version?: number;
 };
 
 /** What the app sends when creating or editing a row. Missing fields are empty. */
 export type ListingInput = Partial<
   Omit<
     Listing,
-    'id' | 'ref_no' | 'number' | 'status_label' | 'date_hijri' | 'date_gregorian' | 'source' | 'added_by' | 'added_by_name' | 'can_edit'
+    'id' | 'ref_no' | 'number' | 'status_label' | 'date_hijri' | 'date_gregorian' | 'source' | 'added_by' | 'added_by_name' | 'can_edit' | 'version'
   >
 >;
 
@@ -78,6 +80,8 @@ export class ApiError extends Error {
   constructor(
     public status: number,
     message: string,
+    /** The error answer's whole body (e.g. `current` with a 409). */
+    public data?: unknown,
   ) {
     super(message);
     this.name = 'ApiError';
@@ -162,7 +166,7 @@ export function createApi(opts: Options) {
         data && typeof data === 'object' && 'error' in data && typeof data.error === 'string'
           ? data.error
           : UNKNOWN;
-      throw new ApiError(res.status, message);
+      throw new ApiError(res.status, message, data);
     }
     if (invalidJson) {
       throw new ApiError(res.status, UNKNOWN);
@@ -251,8 +255,12 @@ export function createApi(opts: Options) {
     },
     getListing: (id: number) => request<Listing>('GET', `/api/v1/listings/${id}`),
     createListing: (input: ListingInput) => request<Listing>('POST', '/api/v1/listings', input),
-    updateListing: (id: number, input: ListingInput) =>
-      request<Listing>('PUT', `/api/v1/listings/${id}`, input),
+    /**
+     * Saves an edit. With `seen` (the version the screen opened), the server
+     * refuses with a 409 if anyone saved the row since; see `staleCurrent`.
+     */
+    updateListing: (id: number, input: ListingInput, seen?: number) =>
+      request<Listing>('PUT', `/api/v1/listings/${id}`, seen === undefined ? input : { ...input, seen }),
     deleteListing: (id: number) => request<void>('DELETE', `/api/v1/listings/${id}`),
 
     registerDevice: (token: string, platform: 'ios' | 'android') =>
@@ -262,3 +270,13 @@ export function createApi(opts: Options) {
 }
 
 export type Api = ReturnType<typeof createApi>;
+
+/** The row as it is now, when a save was refused because someone saved it first (409). */
+export function staleCurrent(e: unknown): Listing | null {
+  if (!(e instanceof ApiError) || e.status !== 409) return null;
+  const d = e.data;
+  if (d && typeof d === 'object' && 'current' in d && d.current && typeof d.current === 'object') {
+    return d.current as Listing;
+  }
+  return null;
+}

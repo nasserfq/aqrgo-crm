@@ -50,6 +50,7 @@ function row(id: number, extra: Record<string, string | number | boolean> = {}) 
     date_hijri: 'الجمعة 22 جمادى الأولى 1448هـ',
     date_gregorian: '13-11-2026',
     source: 'web',
+    version: 0 as number | undefined,
     ...extra,
   };
 }
@@ -58,6 +59,8 @@ let requests: Req[] = [];
 let rows: ReturnType<typeof row>[] = [];
 let telegramLinked = false;
 let office = 1;
+/** Someone else's save the server holds, which a stale edit must not overwrite. */
+let savedElsewhere: Record<string, string | number> | null = null;
 
 function reply(status: number, body?: unknown) {
   return Promise.resolve({
@@ -77,6 +80,7 @@ beforeEach(() => {
   rows = [row(1)];
   telegramLinked = false;
   office = 1;
+  savedElsewhere = null;
   global.fetch = jest.fn((url: string, init: RequestInit) => {
     const u = new URL(url);
     const req: Req = {
@@ -99,6 +103,16 @@ beforeEach(() => {
     if (one && req.method === 'GET') {
       const r = rows.find((x) => x.id === Number(one[1]));
       return r ? reply(200, r) : reply(404, { error: 'السجل غير موجود' });
+    }
+    if (one && req.method === 'PUT') {
+      const i = rows.findIndex((x) => x.id === Number(one[1]));
+      if (i < 0) return reply(404, { error: 'السجل غير موجود' });
+      if (req.body.seen !== undefined && req.body.seen !== rows[i].version) {
+        return reply(409, { error: 'تغيّر هذا العرض بعد أن فتحته', current: rows[i] });
+      }
+      const { seen: _seen, ...fields } = req.body;
+      rows[i] = { ...rows[i], ...fields, version: Number(rows[i].version ?? 0) + 1 };
+      return reply(200, rows[i]);
     }
     if (req.path.startsWith('/api/v1/listings') && req.method === 'GET') {
       const status = u.searchParams.get('status');
@@ -394,4 +408,27 @@ it('skips the setup for an account that already has listings', async () => {
   expect(await screen.findByTestId('listing-1')).toBeTruthy();
   await waitFor(() => expect(secure.get('aqrgo.setup')).toBe('asked'));
   expect(screen.queryByTestId('setup-push')).toBeNull();
+});
+
+it('stops a save over a newer one, keeps the typed text, and saves on the second press', async () => {
+  secure.set('aqrgo.token', 'tok');
+  secure.set('aqrgo.user', JSON.stringify({ id: 1, email: 'n@x.com', name: 'n' }));
+  rows = [row(1, { price: '100', version: 5 })];
+
+  await renderRouter('./src/app', { initialUrl: '/listings/1' });
+  expect(await screen.findByDisplayValue('100')).toBeTruthy();
+  // Meanwhile the web saves the row.
+  rows[0] = { ...rows[0], price: '111', version: 6 };
+
+  await fireEvent.changeText(screen.getByTestId('field-price'), '222');
+  await fireEvent.press(screen.getByTestId('save'));
+  expect(await screen.findByText(/تغيّر هذا العرض/)).toBeTruthy();
+  expect(screen.getByDisplayValue('222')).toBeTruthy();
+  expect(rows[0].price).toBe('111');
+  const first = requests.filter((r) => r.method === 'PUT');
+  expect(first[0].body.seen).toBe(5);
+
+  await fireEvent.press(screen.getByTestId('save'));
+  await waitFor(() => expect(rows[0].price).toBe('222'));
+  expect(requests.filter((r) => r.method === 'PUT')[1].body.seen).toBe(6);
 });
