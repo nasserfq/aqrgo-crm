@@ -44,6 +44,20 @@ const fn fnv1a(bytes: &[u8]) -> u64 {
 #[template(path = "not_found.html")]
 struct NotFoundPage;
 
+#[derive(Template)]
+#[template(path = "error.html")]
+struct ErrorPage<'a> {
+    title: &'a str,
+    message: &'a str,
+}
+
+/// A styled Arabic page for a request that went wrong, with a way home and back.
+pub fn error_html(title: &str, message: &str) -> String {
+    render(&ErrorPage { title, message }).unwrap_or_else(|_| {
+        format!("<!doctype html><html lang=\"ar\" dir=\"rtl\"><meta charset=\"utf-8\"><h1>{title}</h1><p>{message}</p><p><a href=\"/\">الصفحة الرئيسية</a></p></html>")
+    })
+}
+
 /// The site's "page not found" page, in Arabic, styled, with a way home.
 pub fn not_found_html() -> String {
     render(&NotFoundPage).unwrap_or_else(|_| {

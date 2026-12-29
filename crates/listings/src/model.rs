@@ -36,6 +36,29 @@ pub const FIELDS: &[(&str, &str)] = &[
     ("details", "تفاصيل إضافية"),
 ];
 
+/// The most characters a one-line column keeps (type, plan, price, ...).
+pub const SHORT_FIELD_MAX: usize = 300;
+/// The most characters a multi-line column keeps (parties, details, ...):
+/// a whole lead message, the same as the paste box reads at once.
+pub const LONG_FIELD_MAX: usize = 4000;
+
+/// The columns written on several lines (textareas in the form).
+pub fn is_long_field(key: &str) -> bool {
+    matches!(
+        key,
+        "frontages" | "buyer" | "seller" | "broker" | "income" | "details"
+    )
+}
+
+/// The most characters column `key` keeps.
+pub fn field_max(key: &str) -> usize {
+    if is_long_field(key) {
+        LONG_FIELD_MAX
+    } else {
+        SHORT_FIELD_MAX
+    }
+}
+
 /// Building details the step-by-step Telegram flow doesn't ask one by one
 /// (they can still be filled from a message or edited).
 pub const BUILDING_FIELDS: &[&str] = &["rooms", "bathrooms", "floors", "units", "income"];
@@ -168,12 +191,14 @@ impl ListingInput {
         *slot = value;
     }
 
-    /// Trims every field and stores digits as ASCII so search works either way.
+    /// Trims every field, stores digits as ASCII so search works either way,
+    /// and cuts each field to [`field_max`] (a novel pasted into one field, by
+    /// hand, from the app or from the AI, never bloats the table).
     /// A row must say at least what is offered, where, or which plan.
     pub fn normalized(mut self) -> Result<Self, &'static str> {
         for (key, _) in FIELDS {
             let v = common::digits::to_ascii_digits(self.get(key).trim());
-            self.set(key, v);
+            self.set(key, common::text::clip(&v, field_max(key)));
         }
         if self.offer_type.is_empty() && self.location.is_empty() && self.plan_no.is_empty() {
             return Err("اكتب نوع العرض أو الموقع أو رقم المخطط على الأقل");
@@ -209,6 +234,10 @@ pub struct Listing {
     pub added_by: i64,
     /// Their name when they added it ("" for rows from before offices).
     pub added_by_name: String,
+    /// When the row was last saved, in microseconds: the edit form sends it
+    /// back so a save from a stale tab can't overwrite a newer one.
+    #[serde(skip)]
+    pub version: i64,
 }
 
 impl Listing {

@@ -19,7 +19,7 @@
 
 <section class="toolbar no-print">
   <form id="filters" class="filters" action="/" method="get" role="search"
-        hx-get="/rows" hx-target="#rows" hx-trigger="input changed delay:300ms from:input[type=search], change from:input[type=radio]" hx-push-url="false">
+        hx-get="/rows" hx-target="#rows" hx-trigger="input changed delay:300ms from:input[type=search], change from:input[type=radio]" hx-push-url="false" hx-sync="this:replace">
     <fieldset class="seg" id="status-seg">
       <legend class="sr-only">الحالة</legend>
       <label><input type="radio" name="status" value="" {% if status.is_empty() %}checked{% endif %}><span>الكل</span></label>

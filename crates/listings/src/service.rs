@@ -70,7 +70,47 @@ impl StatusCounts {
 
 const COLUMNS: &str = "id, ref_no, offer_type, plan_no, plot_no, area, frontages, location, price, buyer, seller, broker, \
                        rooms, bathrooms, floors, units, income, details, listed_on, status, source, \
-                       added_by, added_by_name";
+                       added_by, added_by_name, (extract(epoch FROM updated_at) * 1000000)::bigint AS version";
+
+/// A row's [`Listing::version`] in SQL, for comparing with the one a form saw.
+const VERSION_SQL: &str = "(extract(epoch FROM updated_at) * 1000000)::bigint";
+
+/// What became of a save from the edit form (see [`ListingsService::update_seen`]).
+#[derive(Debug)]
+pub enum Update {
+    Saved(Listing),
+    /// Someone saved the row after the form was opened (another tab, another
+    /// person); nothing was written. Holds the row as it is now.
+    Changed(Listing),
+    /// The row is gone (deleted elsewhere) or was never in this office.
+    Gone,
+    /// The row is someone else's and this person may only read it.
+    NotAllowed(Listing),
+}
+
+/// Whether `row` already holds what `input` (normalized) would save.
+fn same_text(row: &Listing, input: &ListingInput) -> bool {
+    let saved = row.to_input();
+    crate::model::FIELDS
+        .iter()
+        .all(|(k, _)| saved.get(k) == input.get(k))
+        && saved.status == input.status
+        && input.listed_on.is_none_or(|d| d == row.listed_on)
+}
+
+/// A row [`ListingsService::insert`] made now, or found already made from the same form.
+enum Inserted {
+    New(Listing),
+    Already(Listing),
+}
+
+impl Inserted {
+    fn into_row(self) -> Listing {
+        match self {
+            Inserted::New(l) | Inserted::Already(l) => l,
+        }
+    }
+}
 
 /// Told about every new row after it is saved (e.g. to send a push
 /// notification). A failing listener never fails the save.
@@ -412,6 +452,25 @@ impl ListingsService {
         Ok(listing)
     }
 
+    /// Like [`Self::create`], for a web form with a one-time `form_key`: saving
+    /// the same form again (a double press, Back and Save, a retry after the
+    /// connection dropped) returns the row it already made instead of a twin.
+    pub async fn create_once(
+        &self,
+        by: &CurrentUser,
+        input: ListingInput,
+        source: Source,
+        form_key: &str,
+    ) -> Result<Listing, ListingsError> {
+        let mut tx = self.pool.begin().await?;
+        let listing = Self::insert(&mut tx, by, input, source, Some(form_key)).await?;
+        tx.commit().await?;
+        if let Inserted::New(l) = &listing {
+            self.notify_created(l, source).await;
+        }
+        Ok(listing.into_row())
+    }
+
     /// Inserts a listing inside an existing transaction. Caller should call
     /// [`Self::notify_created`] after committing.
     pub async fn create_tx(
@@ -420,12 +479,24 @@ impl ListingsService {
         input: ListingInput,
         source: Source,
     ) -> Result<Listing, ListingsError> {
+        Ok(Self::insert(conn, by, input, source, None)
+            .await?
+            .into_row())
+    }
+
+    async fn insert(
+        conn: &mut sqlx::PgConnection,
+        by: &CurrentUser,
+        input: ListingInput,
+        source: Source,
+        mut form_key: Option<&str>,
+    ) -> Result<Inserted, ListingsError> {
         let i = input.normalized().map_err(ListingsError::Invalid)?;
         let sql = format!(
             "INSERT INTO listings.listings (offer_type, plan_no, plot_no, area, frontages, location, price, buyer,
                 seller, broker, listed_on, status, office_id, source, rooms, bathrooms, floors, units, income, details,
-                added_by, added_by_name, ref_no)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,
+                added_by, added_by_name, form_key, ref_no)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,
                      (SELECT COALESCE(MAX(ref_no), 0) + 1 FROM listings.listings WHERE office_id = $13))
              RETURNING {COLUMNS}"
         );
@@ -437,6 +508,27 @@ impl ListingsService {
             .execute(&mut *conn)
             .await?;
         enter_office(&mut *conn, owner).await?;
+        if let Some(key) = form_key {
+            // Under the office's lock, so two saves of one form can't both miss it.
+            let made = sqlx::query_as::<_, Listing>(&format!(
+                "SELECT {COLUMNS} FROM listings.listings WHERE office_id = $1 AND form_key = $2"
+            ))
+            .bind(owner)
+            .bind(key)
+            .fetch_optional(&mut *conn)
+            .await?;
+            match made {
+                // The same form saved again with the same text: that row.
+                Some(row) if same_text(&row, &i) => {
+                    leave_office(conn).await?;
+                    return Ok(Inserted::Already(row));
+                }
+                // Back to an old form and typed a different property into
+                // it: that is a new row (the key stays with the first one).
+                Some(_) => form_key = None,
+                None => {}
+            }
+        }
         let listing = sqlx::query_as::<_, Listing>(&sql)
             .bind(&i.offer_type)
             .bind(&i.plan_no)
@@ -460,10 +552,11 @@ impl ListingsService {
             .bind(&i.details)
             .bind(by.id)
             .bind(&by.name)
+            .bind(form_key)
             .fetch_one(&mut *conn)
             .await?;
         leave_office(conn).await?;
-        Ok(listing)
+        Ok(Inserted::New(listing))
     }
 
     /// Tells listeners (such as push notifications) after a listing commit succeeds.
@@ -483,12 +576,44 @@ impl ListingsService {
         id: i64,
         input: ListingInput,
     ) -> Result<Option<Listing>, ListingsError> {
+        self.write(by, id, input, None).await
+    }
+
+    /// Like [`Self::update`], for a form that was opened when the row was at
+    /// `seen` ([`Listing::version`]): if anyone saved it since, nothing is
+    /// written, so a stale tab never silently undoes a newer save. `None`
+    /// saves whatever the row holds now. Says what happened and why.
+    pub async fn update_seen(
+        &self,
+        by: &CurrentUser,
+        id: i64,
+        input: ListingInput,
+        seen: Option<i64>,
+    ) -> Result<Update, ListingsError> {
+        if let Some(row) = self.write(by, id, input, seen).await? {
+            return Ok(Update::Saved(row));
+        }
+        Ok(match self.get(by.office, id).await? {
+            None => Update::Gone,
+            Some(row) if !by.can_edit_row_of(row.added_by) => Update::NotAllowed(row),
+            Some(row) => Update::Changed(row),
+        })
+    }
+
+    async fn write(
+        &self,
+        by: &CurrentUser,
+        id: i64,
+        input: ListingInput,
+        seen: Option<i64>,
+    ) -> Result<Option<Listing>, ListingsError> {
         let i = input.normalized().map_err(ListingsError::Invalid)?;
         let sql = format!(
             "UPDATE listings.listings SET offer_type=$2, plan_no=$3, plot_no=$4, area=$5, frontages=$6,
                 location=$7, price=$8, buyer=$9, seller=$10, broker=$11, listed_on=COALESCE($12, listed_on), status=$13,
                 rooms=$15, bathrooms=$16, floors=$17, units=$18, income=$19, details=$20, updated_at=now()
              WHERE id = $1 AND office_id = $14 AND ($21 OR added_by = $22)
+               AND ($23::bigint IS NULL OR {VERSION_SQL} = $23)
              RETURNING {COLUMNS}"
         );
         let mut tx = self.office_tx(by.office).await?;
@@ -515,6 +640,7 @@ impl ListingsService {
             .bind(&i.details)
             .bind(by.is_owner())
             .bind(by.id)
+            .bind(seen)
             .fetch_optional(&mut *tx)
             .await?;
         tx.commit().await?;
