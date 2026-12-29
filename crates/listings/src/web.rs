@@ -20,8 +20,8 @@ use common::{ui::Nav, CurrentUser};
 use serde::Deserialize;
 
 use crate::{
-    Filter, Listing, ListingInput, ListingsError, ListingsService, Source, Status, FIELDS,
-    OFFER_TYPE_SUGGESTIONS,
+    field_max, is_long_field, Filter, Listing, ListingInput, ListingsError, ListingsService,
+    Source, Status, Update, FIELDS, OFFER_TYPE_SUGGESTIONS,
 };
 
 pub fn router(service: ListingsService) -> Router {
@@ -40,11 +40,21 @@ pub fn router(service: ListingsService) -> Router {
 struct FilterQuery {
     q: Option<String>,
     status: Option<String>,
-    /// Rows already drawn, when the table asks for the next page.
-    offset: Option<i64>,
+    /// Rows already drawn, when the table asks for the next page. Read as
+    /// text so a broken link (`?offset=abc`) shows the first page, not a
+    /// parser error.
+    offset: Option<String>,
 }
 
 impl FilterQuery {
+    fn offset(&self) -> i64 {
+        self.offset
+            .as_deref()
+            .and_then(|o| o.trim().parse::<i64>().ok())
+            .unwrap_or(0)
+            .max(0)
+    }
+
     fn to_filter(&self) -> Filter {
         Filter {
             q: self.q.clone().filter(|s| !s.trim().is_empty()),
@@ -125,6 +135,13 @@ struct FormPage {
     /// What reading the paste found, or why it couldn't.
     paste_note: Option<String>,
     paste_error: Option<String>,
+    /// A new row's one-time key: saving the same form twice makes one row.
+    form_key: String,
+    /// The version of the row the edit form shows (see [`Listing::version`]).
+    seen: Option<i64>,
+    /// When a newer save stopped this one: what that save holds, by label,
+    /// where it differs from what was typed here.
+    saved_now: Vec<(&'static str, String)>,
 }
 
 impl FormPage {
@@ -152,6 +169,13 @@ impl FormPage {
             paste: String::new(),
             paste_note: None,
             paste_error: None,
+            form_key: if id.is_none() {
+                new_form_key()
+            } else {
+                String::new()
+            },
+            seen: None,
+            saved_now: Vec::new(),
         }
     }
 
@@ -163,6 +187,7 @@ impl FormPage {
         Self {
             added_by_name,
             editable,
+            seen: Some(l.version),
             ..Self::new(user, Some(l.id), l.number(), input, error)
         }
     }
@@ -173,11 +198,33 @@ impl FormPage {
     }
 
     fn is_multiline(&self, key: &str) -> bool {
-        matches!(
-            key,
-            "frontages" | "buyer" | "seller" | "broker" | "income" | "details"
-        )
+        is_long_field(key)
     }
+
+    fn max_chars(&self, key: &str) -> usize {
+        field_max(key)
+    }
+}
+
+/// A random one-time key for a new-row form.
+fn new_form_key() -> String {
+    use rand::{distributions::Alphanumeric, Rng};
+    rand::thread_rng()
+        .sample_iter(&Alphanumeric)
+        .take(24)
+        .map(char::from)
+        .collect()
+}
+
+/// A row id from the address, or `None` for anything that isn't one
+/// (`/listings/abc`, an overflowing number, zero or less).
+fn row_id(raw: &str) -> Option<i64> {
+    raw.parse::<i64>().ok().filter(|id| *id > 0)
+}
+
+/// The Arabic "not found" page, for a broken row address.
+fn not_found() -> Response {
+    (StatusCode::NOT_FOUND, Html(common::ui::not_found_html())).into_response()
 }
 
 /// The listing form's groups: (title, keys). Every key in [`FIELDS`] is in exactly one.
@@ -337,7 +384,7 @@ async fn built_table(
     fq: &FilterQuery,
 ) -> Result<Arc<BuiltTable>, WebError> {
     let filter = fq.to_filter();
-    let offset = fq.offset.unwrap_or(0).max(0);
+    let offset = fq.offset();
     let key = filter
         .q
         .is_none()
@@ -451,8 +498,11 @@ pub fn read_paste_page(
 async fn edit_form(
     State(svc): State<ListingsService>,
     Extension(user): Extension<CurrentUser>,
-    Path(id): Path<i64>,
+    Path(id): Path<String>,
 ) -> Result<Response, WebError> {
+    let Some(id) = row_id(&id) else {
+        return Ok(not_found());
+    };
     match svc.get(user.office, id).await? {
         Some(l) => {
             let input = l.to_input();
@@ -484,25 +534,43 @@ impl From<ListingForm> for ListingInput {
     }
 }
 
+impl ListingForm {
+    /// The new-row form's one-time key, when it carries a sane one.
+    fn form_key(&self) -> Option<String> {
+        self.0
+            .get("form_key")
+            .map(|k| k.trim().to_string())
+            .filter(|k| {
+                (16..=64).contains(&k.len()) && k.chars().all(|c| c.is_ascii_alphanumeric())
+            })
+    }
+
+    /// The row version the edit form was opened at.
+    fn seen(&self) -> Option<i64> {
+        self.0.get("seen").and_then(|v| v.trim().parse().ok())
+    }
+}
+
 async fn create(
     State(svc): State<ListingsService>,
     Extension(user): Extension<CurrentUser>,
     Form(form): Form<ListingForm>,
 ) -> Result<Response, WebError> {
+    let key = form.form_key();
     let input: ListingInput = form.into();
-    match svc.create(&user, input.clone(), Source::Web).await {
+    let saved = match &key {
+        Some(k) => svc.create_once(&user, input.clone(), Source::Web, k).await,
+        None => svc.create(&user, input.clone(), Source::Web).await,
+    };
+    match saved {
         Ok(_) => Ok(Redirect::to("/").into_response()),
-        Err(ListingsError::Invalid(msg)) => Ok((
-            StatusCode::UNPROCESSABLE_ENTITY,
-            page(&FormPage::new(
-                user,
-                None,
-                String::new(),
-                input,
-                Some(msg.into()),
-            ))?,
-        )
-            .into_response()),
+        Err(ListingsError::Invalid(msg)) => {
+            let mut form = FormPage::new(user, None, String::new(), input, Some(msg.into()));
+            if let Some(k) = key {
+                form.form_key = k;
+            }
+            Ok((StatusCode::UNPROCESSABLE_ENTITY, page(&form)?).into_response())
+        }
         Err(e) => Err(e.into()),
     }
 }
@@ -510,18 +578,49 @@ async fn create(
 async fn update(
     State(svc): State<ListingsService>,
     Extension(user): Extension<CurrentUser>,
-    Path(id): Path<i64>,
+    Path(id): Path<String>,
     Form(form): Form<ListingForm>,
 ) -> Result<Response, WebError> {
+    let Some(id) = row_id(&id) else {
+        return Ok(not_found());
+    };
+    let seen = form.seen();
     let input: ListingInput = form.into();
-    match svc.update(&user, id, input.clone()).await {
-        Ok(_) => Ok(Redirect::to("/").into_response()),
+    match svc.update_seen(&user, id, input.clone(), seen).await {
+        Ok(Update::Saved(_)) => Ok(Redirect::to("/").into_response()),
+        Ok(Update::Changed(now)) => {
+            let saved_now = FIELDS
+                .iter()
+                .filter(|(k, _)| now.to_input().get(k) != input.get(k).trim())
+                .map(|(k, label)| (*label, now.to_input().get(k).to_string()))
+                .collect();
+            let form = FormPage {
+                saved_now,
+                ..FormPage::for_row(user, &now, input, Some(
+                    "تغيّر هذا العرض بعد أن فتحته (من نافذة أخرى أو بيد شخص آخر)، فلم نحفظ تعديلك فوقه. ما كتبته باقٍ هنا وتحته ما حُفظ في الأثناء: راجعه ثم اضغط حفظ لاعتماد نسختك.".into(),
+                ))
+            };
+            Ok((StatusCode::CONFLICT, page(&form)?).into_response())
+        }
+        Ok(Update::Gone) => {
+            let form = FormPage::new(user, None, String::new(), input, Some(
+                "حُذف هذا العرض (من نافذة أخرى أو بيد شخص آخر) قبل أن تحفظ. ما كتبته باقٍ هنا: اضغط حفظ لإضافته عرضاً جديداً، أو إلغاء.".into(),
+            ));
+            Ok((StatusCode::CONFLICT, page(&form)?).into_response())
+        }
+        Ok(Update::NotAllowed(row)) => {
+            let form = FormPage::for_row(user, &row, row.to_input(), Some(
+                "لا يمكنك تعديل هذا العرض: أضافه شخص آخر، ويعدّله هو أو مالك المكتب. لم يُحفظ شيء.".into(),
+            ));
+            Ok((StatusCode::FORBIDDEN, page(&form)?).into_response())
+        }
         Err(ListingsError::Invalid(msg)) => match svc.get(user.office, id).await? {
-            Some(l) => Ok((
-                StatusCode::UNPROCESSABLE_ENTITY,
-                page(&FormPage::for_row(user, &l, input, Some(msg.into())))?,
-            )
-                .into_response()),
+            Some(l) => {
+                let mut form = FormPage::for_row(user, &l, input, Some(msg.into()));
+                // Still the version this form was opened at: a newer save is still caught.
+                form.seen = seen;
+                Ok((StatusCode::UNPROCESSABLE_ENTITY, page(&form)?).into_response())
+            }
             None => Ok(Redirect::to("/").into_response()),
         },
         Err(e) => Err(e.into()),
@@ -531,10 +630,14 @@ async fn update(
 async fn delete(
     State(svc): State<ListingsService>,
     Extension(user): Extension<CurrentUser>,
-    Path(id): Path<i64>,
-) -> Result<Redirect, WebError> {
+    Path(id): Path<String>,
+) -> Result<Response, WebError> {
+    let Some(id) = row_id(&id) else {
+        return Ok(not_found());
+    };
+    // Deleting a row that is already gone (a second press, another tab) is fine.
     svc.delete(&user, id).await?;
-    Ok(Redirect::to("/"))
+    Ok(Redirect::to("/").into_response())
 }
 
 /// CSV with a UTF-8 BOM so Excel opens the Arabic text correctly.
@@ -628,6 +731,7 @@ mod tests {
             source: "web".into(),
             added_by: 1,
             added_by_name: String::new(),
+            version: 0,
         };
         let csv = to_csv(&[l]);
         assert!(csv.starts_with("\u{FEFF}\"م\",\"نوع العرض\""));

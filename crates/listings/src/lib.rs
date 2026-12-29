@@ -12,11 +12,12 @@ mod service;
 pub mod web;
 
 pub use model::{
-    Listing, ListingInput, Source, Status, BUILDING_FIELDS, FIELDS, OFFER_TYPE_SUGGESTIONS,
+    field_max, is_long_field, Listing, ListingInput, Source, Status, BUILDING_FIELDS, FIELDS,
+    LONG_FIELD_MAX, OFFER_TYPE_SUGGESTIONS, SHORT_FIELD_MAX,
 };
 pub use service::{
     enter_office, leave_office, Filter, ListingListener, ListingsError, ListingsService,
-    StatusCounts, TableSnapshot, PAGE_SIZE, TABLE_LIMIT,
+    StatusCounts, TableSnapshot, Update, PAGE_SIZE, TABLE_LIMIT,
 };
 
 pub const SCHEMA: &str = "listings";

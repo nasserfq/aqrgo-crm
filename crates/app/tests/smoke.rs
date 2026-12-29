@@ -1053,3 +1053,54 @@ async fn pages_ask_browsers_to_stay_on_https_and_404_wears_the_site_look() {
         String::from_utf8(res.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap();
     assert!(html.contains("/static/app.css"), "styled: {html}");
 }
+
+/// Axum's own refusals (a bad number in the address, a body too big, a form
+/// that isn't one) used to reach people as English plain text. Pages get an
+/// Arabic page instead, and the apps' API gets its usual JSON error.
+#[tokio::test]
+async fn broken_requests_get_arabic_answers_everywhere() {
+    let (app, inbox) = app().await;
+    let cookie = sign_in(&app, &inbox, "breaker@example.com").await;
+    let big = format!("offer_type={}", "x".repeat(3 * 1024 * 1024));
+    let pages = [
+        form("/team/members/abc/remove", "", Some(&cookie)),
+        form(
+            "/team/invites/99999999999999999999/cancel",
+            "",
+            Some(&cookie),
+        ),
+        form("/listings/new", &big, Some(&cookie)),
+        Request::post("/listings/new")
+            .header(header::CONTENT_TYPE, "text/plain")
+            .header(header::COOKIE, &cookie)
+            .body(Body::from("nope"))
+            .unwrap(),
+    ];
+    for req in pages {
+        let uri = req.uri().to_string();
+        let (status, _, _, body) = call(&app, req).await;
+        assert!(status.is_client_error(), "{uri}: {status}");
+        assert!(
+            body.contains("dir=\"rtl\""),
+            "{uri}: not an Arabic page: {body:.200}"
+        );
+        assert!(
+            !body.contains("Cannot parse")
+                && !body.contains("length limit")
+                && !body.contains("Content-Type"),
+            "{uri}"
+        );
+    }
+
+    // The API keeps answering JSON, in Arabic.
+    let (status, _, _, body) = call(
+        &app,
+        Request::get("/api/v1/listings/abc")
+            .header(header::AUTHORIZATION, "Bearer nope")
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert!(status.is_client_error());
+    assert!(body.starts_with('{'), "API answers JSON: {body}");
+}

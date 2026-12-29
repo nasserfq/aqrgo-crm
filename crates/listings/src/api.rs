@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::{
-    Filter, Listing, ListingInput, ListingsError, ListingsService, Source, Status, FIELDS,
+    Filter, Listing, ListingInput, ListingsError, ListingsService, Source, Status, Update, FIELDS,
     OFFER_TYPE_SUGGESTIONS,
 };
 
@@ -58,12 +58,16 @@ struct Row {
     date_gregorian: String,
     /// Whether the signed-in person may edit or delete it (agents: only their own rows).
     can_edit: bool,
+    /// When it was last saved: the app sends it back as `seen` with an edit,
+    /// so a stale screen can't overwrite a newer save.
+    version: i64,
 }
 
 impl Row {
     fn new(l: Listing, viewer: &CurrentUser) -> Self {
         Row {
             can_edit: viewer.can_edit_row_of(l.added_by),
+            version: l.version,
             number: l.number(),
             status_label: l.status().label_ar(),
             date_hijri: l.date_hijri(),
@@ -158,13 +162,31 @@ async fn update(
     Path(id): Path<i64>,
     Json(body): Json<Body>,
 ) -> Response {
+    // Sent by app builds that know about versions; older ones save as before.
+    let seen = body.fields.get("seen").and_then(serde_json::Value::as_i64);
     let input = match body.into_input() {
         Ok(i) => i,
         Err(m) => return error(StatusCode::UNPROCESSABLE_ENTITY, m),
     };
-    match s.update(&user, id, input).await {
-        Ok(Some(l)) => Json(Row::new(l, &user)).into_response(),
-        Ok(None) => not_found(),
+    match s.update_seen(&user, id, input, seen).await {
+        Ok(Update::Saved(l)) => Json(Row::new(l, &user)).into_response(),
+        Ok(Update::Changed(now)) => (
+            StatusCode::CONFLICT,
+            Json(json!({
+                "error": "تغيّر هذا العرض بعد أن فتحته (من جهاز آخر أو بيد شخص آخر)، فلم نحفظ تعديلك فوقه. ما كتبته باقٍ: راجعه ثم احفظ مرة أخرى لاعتماد نسختك.",
+                "current": Row::new(now, &user),
+            })),
+        )
+            .into_response(),
+        Ok(Update::Gone) => error(
+            StatusCode::NOT_FOUND,
+            "حُذف هذا العرض (من جهاز آخر أو بيد شخص آخر) قبل أن تحفظ.",
+        ),
+        // 404 as before (the apps' contract, pinned in app/tests/teams.rs), with the reason.
+        Ok(Update::NotAllowed(_)) => error(
+            StatusCode::NOT_FOUND,
+            "لا يمكنك تعديل هذا العرض: أضافه شخص آخر، ويعدّله هو أو مالك المكتب.",
+        ),
         Err(e) => failed(e),
     }
 }

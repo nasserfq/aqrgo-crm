@@ -41,11 +41,11 @@
         </label>
         <label class="field">
           <span>اسم المكتب</span>
-          <input name="company_name" value="{{ input.company_name }}" placeholder="مثال: مكتب النخبة العقاري">
+          <input name="company_name" maxlength="{{ crate::model::site_field_max("company_name") }}" value="{{ input.company_name }}" placeholder="مثال: مكتب النخبة العقاري">
         </label>
         <label class="field">
           <span>رقم رخصة فال</span>
-          <input name="license_no" value="{{ input.license_no }}" inputmode="numeric" dir="ltr">
+          <input name="license_no" maxlength="{{ crate::model::site_field_max("license_no") }}" value="{{ input.license_no }}" inputmode="numeric" dir="ltr">
         </label>
         <label class="field color-field">
           <span>اللون الرئيسي</span>
@@ -59,16 +59,16 @@
       <div class="fields">
         <label class="field wide">
           <span>العبارة الرئيسية</span>
-          <input name="tagline" value="{{ input.tagline }}" placeholder="مثال: نبيع ونؤجر العقارات في شمال الرياض">
+          <input name="tagline" maxlength="{{ crate::model::site_field_max("tagline") }}" value="{{ input.tagline }}" placeholder="مثال: نبيع ونؤجر العقارات في شمال الرياض">
           <small class="hint">أول ما يقرؤه الزائر، بخط كبير أعلى الصفحة.</small>
         </label>
         <label class="field wide">
           <span>نبذة عن المكتب</span>
-          <textarea name="about" rows="3">{{ input.about }}</textarea>
+          <textarea name="about" maxlength="{{ crate::model::site_field_max("about") }}" rows="3">{{ input.about }}</textarea>
         </label>
         <label class="field wide">
           <span>الخدمات</span>
-          <textarea name="services" rows="4" placeholder="خدمة في كل سطر">{{ input.services }}</textarea>
+          <textarea name="services" maxlength="{{ crate::model::site_field_max("services") }}" rows="4" placeholder="خدمة في كل سطر">{{ input.services }}</textarea>
           <small class="hint">اكتب كل خدمة في سطر.</small>
         </label>
       </div>
@@ -79,23 +79,23 @@
       <div class="fields">
         <label class="field">
           <span>رقم الجوال</span>
-          <input name="phone" value="{{ input.phone }}" type="tel" autocomplete="tel" inputmode="tel" dir="ltr" placeholder="05xxxxxxxx">
+          <input name="phone" maxlength="{{ crate::model::site_field_max("phone") }}" value="{{ input.phone }}" type="tel" autocomplete="tel" inputmode="tel" dir="ltr" placeholder="05xxxxxxxx">
         </label>
         <label class="field">
           <span>رقم واتساب</span>
-          <input name="whatsapp" value="{{ input.whatsapp }}" type="tel" autocomplete="tel" inputmode="tel" dir="ltr" placeholder="05xxxxxxxx">
+          <input name="whatsapp" maxlength="{{ crate::model::site_field_max("whatsapp") }}" value="{{ input.whatsapp }}" type="tel" autocomplete="tel" inputmode="tel" dir="ltr" placeholder="05xxxxxxxx">
         </label>
         <label class="field">
           <span>البريد الإلكتروني</span>
-          <input name="email" type="email" autocomplete="email" value="{{ input.email }}" dir="ltr">
+          <input name="email" maxlength="{{ crate::model::site_field_max("email") }}" type="email" autocomplete="email" value="{{ input.email }}" dir="ltr">
         </label>
         <label class="field wide">
           <span>عنوان المكتب</span>
-          <input name="address" value="{{ input.address }}">
+          <input name="address" maxlength="{{ crate::model::site_field_max("address") }}" value="{{ input.address }}">
         </label>
         <label class="field wide">
           <span>رابط الموقع على الخريطة</span>
-          <input name="map_url" value="{{ input.map_url }}" dir="ltr" placeholder="https://maps.app.goo.gl/...">
+          <input name="map_url" maxlength="{{ crate::model::site_field_max("map_url") }}" value="{{ input.map_url }}" dir="ltr" placeholder="https://maps.app.goo.gl/...">
         </label>
       </div>
     </fieldset>

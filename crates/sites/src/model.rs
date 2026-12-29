@@ -190,24 +190,48 @@ fn clean_accent(raw: &str) -> String {
     }
 }
 
+/// The most characters each site field keeps, as `(form name, max)`. The
+/// settings form puts the same numbers in `maxlength`.
+pub const SITE_FIELD_MAX: &[(&str, usize)] = &[
+    ("company_name", 120),
+    ("tagline", 200),
+    ("about", 4000),
+    ("services", 2000),
+    ("license_no", 40),
+    ("phone", 30),
+    ("whatsapp", 30),
+    ("email", 200),
+    ("address", 300),
+    ("map_url", 2000),
+];
+
+/// The most characters site field `name` keeps.
+pub fn site_field_max(name: &str) -> usize {
+    SITE_FIELD_MAX
+        .iter()
+        .find(|(n, _)| *n == name)
+        .map_or(200, |(_, max)| *max)
+}
+
 impl SiteInput {
-    /// Trims every field, checks the address, and drops values that are not
-    /// safe to put into the page (colour, map link).
+    /// Trims every field, cuts each to [`SITE_FIELD_MAX`] (a novel pasted into
+    /// "about" never lands on the public page), checks the address, and drops
+    /// values that are not safe to put into the page (colour, map link).
     pub fn normalized(mut self) -> Result<Self, &'static str> {
         self.slug = clean_slug(&self.slug)?;
-        for f in [
-            &mut self.company_name,
-            &mut self.tagline,
-            &mut self.about,
-            &mut self.services,
-            &mut self.license_no,
-            &mut self.phone,
-            &mut self.whatsapp,
-            &mut self.email,
-            &mut self.address,
-            &mut self.map_url,
+        for (name, f) in [
+            ("company_name", &mut self.company_name),
+            ("tagline", &mut self.tagline),
+            ("about", &mut self.about),
+            ("services", &mut self.services),
+            ("license_no", &mut self.license_no),
+            ("phone", &mut self.phone),
+            ("whatsapp", &mut self.whatsapp),
+            ("email", &mut self.email),
+            ("address", &mut self.address),
+            ("map_url", &mut self.map_url),
         ] {
-            *f = f.trim().to_string();
+            *f = common::text::clip(f.trim(), site_field_max(name));
         }
         self.license_no = common::digits::to_ascii_digits(&self.license_no);
         self.accent = clean_accent(&self.accent);

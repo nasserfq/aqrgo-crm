@@ -348,3 +348,25 @@ async fn the_owner_sees_their_logo_before_publishing() {
     assert_eq!(bytes, PNG);
     assert!(svc.own_logo(2).await.unwrap().is_none());
 }
+
+#[tokio::test]
+async fn a_novel_pasted_into_the_site_form_is_cut_before_it_reaches_the_public_page() {
+    let (svc, _) = services().await;
+    let novel = "نص طويل جداً ".repeat(20_000);
+    let site = svc
+        .save(
+            1,
+            SiteInput {
+                company_name: novel.clone(),
+                about: novel.clone(),
+                tagline: novel.clone(),
+                ..office("alnukhba")
+            },
+        )
+        .await
+        .unwrap();
+    assert!(site.company_name.chars().count() <= sites::site_field_max("company_name"));
+    assert!(site.about.chars().count() <= sites::site_field_max("about"));
+    assert!(site.tagline.chars().count() <= sites::site_field_max("tagline"));
+    assert!(site.about.starts_with("نص طويل"));
+}

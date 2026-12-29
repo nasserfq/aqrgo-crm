@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block body_class %}landing{% endblock %}
+{% block content %}
+<section class="not-found">
+  <a class="brand" href="/" aria-label="AQRGO">{% include "logo_mark.html" %}<span class="l-brand-text" dir="ltr"><strong>AQRGO</strong></span></a>
+  <h1>{{ title }}</h1>
+  <p class="muted">{{ message }}</p>
+  <div class="empty-actions"><a class="btn primary" href="/">الصفحة الرئيسية</a><button class="btn" type="button" onclick="history.back()">رجوع</button></div>
+</section>
+{% endblock %}

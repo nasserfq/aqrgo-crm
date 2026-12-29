@@ -329,6 +329,45 @@ async fn no_store(req: axum::extract::Request, next: middleware::Next) -> axum::
     res
 }
 
+/// Axum's own refusals (a path or query that doesn't parse, a body over the
+/// size limit, a form with the wrong type) come as English plain text. Turn
+/// them into an Arabic page, or the API's usual JSON error for the apps.
+async fn friendly_errors(req: axum::extract::Request, next: middleware::Next) -> Response {
+    let api = req.uri().path().starts_with("/api/");
+    let res = next.run(req).await;
+    let status = res.status();
+    let plain = res
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .is_none_or(|v| v.starts_with("text/plain"));
+    let (title, message) = match status {
+        StatusCode::PAYLOAD_TOO_LARGE => (
+            "النص طويل جداً",
+            "ما أرسلته أطول من المسموح، فلم يُحفظ شيء. ارجع واختصره ثم حاول مرة أخرى.",
+        ),
+        StatusCode::METHOD_NOT_ALLOWED => (
+            "الرابط لا يُفتح هكذا",
+            "هذا الرابط يعمل من زرّه داخل الصفحة فقط. ارجع وجرّب من هناك.",
+        ),
+        StatusCode::BAD_REQUEST
+        | StatusCode::UNSUPPORTED_MEDIA_TYPE
+        | StatusCode::UNPROCESSABLE_ENTITY => (
+            "الطلب غير صحيح",
+            "الرابط ناقص أو فيه خطأ. ارجع وجرّب مرة أخرى، أو افتح الصفحة الرئيسية.",
+        ),
+        _ => return res,
+    };
+    if !plain {
+        return res;
+    }
+    if api {
+        (status, axum::Json(serde_json::json!({ "error": title }))).into_response()
+    } else {
+        (status, Html(common::ui::error_html(title, message))).into_response()
+    }
+}
+
 /// Any address no route answers: an Arabic page with a way home, never the
 /// API's JSON or a blank body.
 async fn page_not_found() -> Response {
@@ -442,6 +481,7 @@ pub fn router(m: &Modules) -> Router {
             m.sites.clone(),
             sites::web::subdomain,
         ))
+        .layer(middleware::from_fn(friendly_errors))
         .layer(middleware::from_fn(security_headers))
         // gzip or brotli for clients that ask (every browser): pages, CSS and
         // JSON shrink 5 to 40 times, and nothing in front of us compresses.

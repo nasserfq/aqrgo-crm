@@ -18,6 +18,12 @@
     if (v) [v.ready, v.finished, v.updateCallbackDone].forEach(function (p) { if (p) p.catch(function () {}); });
   });
 });
+// Some of those skips reach the page before the handlers above can catch
+// them (a new navigation while the page is still sliding in); drop only those.
+window.addEventListener('unhandledrejection', function (e) {
+  var r = e.reason;
+  if (r && (r.name === 'InvalidStateError' || r.name === 'AbortError') && /transition/i.test(r.message || '')) e.preventDefault();
+});
 </script>
 <script src="/telemetry.js" defer></script>
 <script src="/static/htmx-2.0.4.js" defer></script>
@@ -56,12 +62,44 @@
       b._copyTimer = setTimeout(function () { b.textContent = b.dataset.copyLabel; }, 1600);
     }).catch(function () {});
   });
+  // One note at the bottom of the screen about the connection, read out by
+  // screen readers. Offline, nothing is sent and what was typed stays put.
+  var note;
+  function netNote(text) {
+    if (!note) {
+      note = document.createElement('div');
+      note.className = 'net-note';
+      note.setAttribute('role', 'status');
+      note.setAttribute('aria-live', 'polite');
+      document.body.appendChild(note);
+    }
+    note.textContent = text || '';
+    note.hidden = !text;
+  }
+  var OFFLINE = 'لا يوجد اتصال بالإنترنت. لم يُرسل شيء، وما كتبته باقٍ كما هو.';
+  window.addEventListener('offline', function () { netNote(OFFLINE); });
+  window.addEventListener('online', function () { netNote('عاد الاتصال.'); setTimeout(function () { if (navigator.onLine) netNote(''); }, 2500); });
+  // Live search and "show more" (htmx) say so when they can't reach us.
+  document.addEventListener('htmx:sendError', function () {
+    netNote(navigator.onLine ? 'تعذّر الاتصال بالخادم. حاول مرة أخرى بعد قليل.' : OFFLINE);
+  });
+  document.addEventListener('htmx:responseError', function () {
+    netNote('حدث خطأ، حاول مرة أخرى.');
+  });
+  document.addEventListener('htmx:afterSwap', function () { if (navigator.onLine) netNote(''); });
   // Show that a submit is in progress and block double-submits.
   document.addEventListener('submit', function (ev) {
     var form = ev.target;
     if (!(form instanceof HTMLFormElement) || ev.defaultPrevented) return;
     if (form.dataset.submitting === '1') {
       ev.preventDefault();
+      return;
+    }
+    // Offline the browser would swap the form for its own error page; keep
+    // the form (and everything typed in it) and say why instead.
+    if (navigator.onLine === false) {
+      ev.preventDefault();
+      netNote(OFFLINE + ' اضغط الزر مرة أخرى عند عودة الاتصال.');
       return;
     }
     form.dataset.submitting = '1';
