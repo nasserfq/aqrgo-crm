@@ -1,0 +1,12 @@
+# gitleaks: secret scanning (runs in .github/workflows/security.yml).
+# Real secrets live only in GitHub Actions secrets and the server .env.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Known test fixtures that are not real secrets"
+paths = [
+  # Throwaway RSA key the Apple sign-in tests sign fake tokens with
+  # (crates/app/tests/api.rs). It signs nothing real.
+  '''crates/app/tests/fixtures/apple_test_key\.pem''',
+]

@@ -11,6 +11,11 @@ services:
     env_file: .env
     environment:
       DATABASE_URL: postgres://crm:${POSTGRES_PASSWORD}@db:5432/crm
+      # Deleted accounts (ids and times only), outside the database and its
+      # backups, so restoring a backup can't bring them back (PDPL).
+      ERASURE_LOG: /data/erasures/erased-accounts.log
+    volumes:
+      - erasures:/data/erasures
     depends_on:
       db:
         condition: service_healthy
@@ -70,6 +75,7 @@ services:
 
 volumes:
   pgdata:
+  erasures:
 
 networks:
   kamal:

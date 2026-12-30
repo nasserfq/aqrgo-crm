@@ -1,0 +1,72 @@
+name: Security
+
+# Secret scanning, a software bill of materials (SBOM) and a licence check.
+# Separate from the deploy workflow, so a finding shows up as a red check
+# without blocking an urgent fix. Advisories for Rust crates are in the
+# deploy workflow's cargo-deny job; Dependabot (.github/dependabot.yml)
+# proposes the upgrades.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 3 * * 1" # Mondays, catches licences/advisories on unchanged code
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  GITLEAKS_VERSION: 8.30.0
+  GITLEAKS_SHA256: 79a3ab579b53f71efd634f3aaf7e04a0fa0cf206b7ed434638d1547a2470a66e
+
+jobs:
+  gitleaks:
+    # Scans every commit (full history on main, the PR's commits on a PR) for
+    # keys and tokens. Uses the gitleaks binary directly (MIT, no licence key
+    # needed), checked against its published SHA-256. Known test fixtures are
+    # allowlisted in .gitleaks.toml.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Install gitleaks
+        run: |
+          curl -sSfL -o gitleaks.tgz \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  gitleaks.tgz" | sha256sum -c -
+          tar xzf gitleaks.tgz gitleaks
+          sudo install gitleaks /usr/local/bin/gitleaks
+      - name: Scan for secrets
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ -n "$BASE" ]; then
+            gitleaks git . --redact --no-banner --log-opts="$BASE..HEAD"
+          else
+            gitleaks git . --redact --no-banner
+          fi
+
+  sbom:
+    # SBOM of every package the server, apps and tests use (Rust crates and
+    # npm packages), kept 90 days as a build artifact, then a licence check
+    # against it: strong copyleft (GPL/AGPL/SSPL) in a shipped component
+    # fails the check. Rust licences are also enforced by cargo-deny.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: anchore/sbom-action@cbc38865ddc58538a945a03d89c790e960422bf2 # v0.24.4
+        with:
+          path: .
+          format: spdx-json
+          output-file: sbom.spdx.json
+          upload-artifact: false
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sbom
+          path: sbom.spdx.json
+          retention-days: 90
+      - name: Licence check
+        run: python3 scripts/licence_check.py sbom.spdx.json

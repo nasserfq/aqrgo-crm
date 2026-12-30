@@ -50,7 +50,8 @@ FROM debian:bookworm-slim
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates curl \
  && apt-get clean \
- && useradd --system --uid 10001 app
+ && useradd --system --uid 10001 app \
+ && mkdir -p /data/erasures && chown app /data/erasures && chmod 700 /data/erasures
 COPY --from=build /aqrgo-crm /usr/local/bin/aqrgo-crm
 USER app
 ENV PORT=8080 RUST_LOG=info,sqlx=warn
