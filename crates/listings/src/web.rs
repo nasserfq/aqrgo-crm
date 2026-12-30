@@ -663,7 +663,8 @@ async fn export_csv(
 
 fn csv_cell(s: &str) -> String {
     // Neutralise spreadsheet formulas and quote everything.
-    let s = if s.starts_with(['=', '+', '-', '@']) {
+    // Tab and CR count too: some importers trim them and then run the formula.
+    let s = if s.starts_with(['=', '+', '-', '@', '\t', '\r']) {
         format!("'{s}")
     } else {
         s.to_string()
@@ -713,7 +714,7 @@ mod tests {
             offer_type: "أرض للبيع".into(),
             plan_no: "=cmd".into(),
             plot_no: "12".into(),
-            area: "625".into(),
+            area: "\t=HYPERLINK(1)".into(),
             frontages: "شمالية \"30م\"".into(),
             location: "".into(),
             price: "".into(),
@@ -736,6 +737,7 @@ mod tests {
         let csv = to_csv(&[l]);
         assert!(csv.starts_with("\u{FEFF}\"م\",\"نوع العرض\""));
         assert!(csv.contains("\"'=cmd\""));
+        assert!(csv.contains("\"'\t=HYPERLINK(1)\""));
         assert!(csv.contains("\"شمالية \"\"30م\"\"\""));
         assert!(csv.contains("\"مباع\""));
         assert!(csv.contains("\"عدد الغرف\"") && csv.contains("\"مصعد\""));

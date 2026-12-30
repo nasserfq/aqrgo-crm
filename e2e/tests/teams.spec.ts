@@ -46,3 +46,35 @@ test('an owner invites an agent who joins the office table and can switch office
   await expect(page.getByRole('heading', { name: 'دعوات بانتظار القبول' })).toHaveCount(0);
   await expect(page.locator('.team-row', { hasText: agentEmail })).toContainText('وسيط');
 });
+
+test.describe('an invite link in the wrong hands', () => {
+  // Accepting with the wrong account re-renders the invite with a 422.
+  test.use({ allowedConsoleErrors: [/status of 422/] });
+
+  test('only works for the email it was sent to', async ({ page, newPerson }) => {
+    const ownerEmail = freshEmail('owner');
+    const agentEmail = freshEmail('agent');
+    const otherEmail = freshEmail('other');
+
+    await signIn(page, ownerEmail);
+    await page.goto('/team');
+    await page.getByLabel('بريد الوسيط').fill(agentEmail);
+    await page.getByRole('button', { name: 'إرسال الدعوة' }).click();
+    await expect(page.getByRole('status')).toContainText(agentEmail);
+
+    // Someone else who got hold of the link sees who it is for and can't join.
+    const link = new URL(await inviteLinkFor(agentEmail));
+    const other = await newPerson();
+    await other.goto(link.pathname);
+    await submitCode(other, otherEmail);
+    await expect(other.getByText(agentEmail)).toBeVisible();
+    await other.getByRole('button', { name: 'قبول الدعوة' }).click();
+    await expect(other.getByRole('alert')).toContainText('مرسلة إلى بريد آخر');
+    await other.goto('/team');
+    await expect(other.getByText('أنت وسيط في هذا المكتب')).toHaveCount(0);
+
+    // The owner still sees the invite waiting.
+    await page.goto('/team');
+    await expect(page.locator('.team-list').last()).toContainText(agentEmail);
+  });
+});
