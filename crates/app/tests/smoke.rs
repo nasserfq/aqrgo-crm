@@ -651,10 +651,28 @@ async fn a_person_deletes_their_account_from_the_website() {
     assert_eq!(status, StatusCode::SEE_OTHER);
     assert_eq!(location.as_deref(), Some("/login"));
 
+    // The front page it lands on says the account is gone.
+    let (_, _, _, landing) = call(&app, get("/?deleted=1", None)).await;
+    assert!(landing.contains("انحذف حسابك وكل بياناته نهائياً."));
+    let (_, _, _, plain) = call(&app, get("/", None)).await;
+    assert!(!plain.contains("انحذف حسابك"));
+
     // Signing up again with the same email starts empty.
     let again = sign_in(&app, &inbox, "nasser@example.com").await;
     let (_, _, _, page) = call(&app, get("/", Some(&again))).await;
     assert!(!page.contains("حي العارض"));
+}
+
+#[tokio::test]
+async fn visitors_can_open_a_made_up_sample_site_before_signing_up() {
+    let (app, _) = app().await;
+    let (status, _, _, page) = call(&app, get("/sample-site", None)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(page.contains("هذا موقع تجريبي"));
+    assert!(page.contains("حي الملقا"));
+    assert!(page.contains(r#"<meta name="robots" content="noindex">"#));
+    // Made up through and through: nobody real can be called or messaged.
+    assert!(!page.contains("wa.me") && !page.contains("tel:"));
 }
 
 fn with_header(mut req: Request<Body>, name: &'static str, value: &str) -> Request<Body> {

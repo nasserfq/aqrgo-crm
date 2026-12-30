@@ -104,6 +104,7 @@ pub fn settings_router(state: SitesWeb) -> Router {
 /// Let's Encrypt for `<slug>.<base domain>`.
 pub fn public_router(state: SitesWeb) -> Router {
     Router::new()
+        .route("/sample-site", get(sample_site))
         .route("/s/{slug}", get(to_site_address))
         .route("/sites/tls-check", get(tls_check))
         .with_state(state)
@@ -143,6 +144,8 @@ pub async fn subdomain(State(s): State<SitesWeb>, req: Request, next: Next) -> R
 struct SitePage {
     site: Site,
     listings: Vec<PublicListing>,
+    /// On the made-up sample site: where its "start free" link goes.
+    sample: Option<&'static str>,
 }
 
 impl SitePage {
@@ -178,6 +181,58 @@ impl SitePage {
     }
 }
 
+/// `/sample-site`: what an office's public site looks like, with a made-up
+/// office and made-up listings, so visitors can see one before signing up.
+/// No phone, WhatsApp or e-mail, so nobody real gets contacted.
+async fn sample_site() -> Response {
+    let site = Site {
+        owner_id: 0,
+        slug: "sample".to_string(),
+        published: true,
+        company_name: "مكتب النخبة العقاري (تجريبي)".to_string(),
+        tagline: "عروض مختارة في شمال الرياض".to_string(),
+        about: "مكتب تجريبي يوضح شكل موقعك على AQRGO. كل الأسماء والعروض هنا من خيالنا.".to_string(),
+        services: "بيع وشراء الأراضي والفلل\nتأجير الشقق والمحلات\nتقييم العقار قبل البيع"
+            .to_string(),
+        license_no: String::new(),
+        phone: String::new(),
+        whatsapp: String::new(),
+        email: String::new(),
+        address: "الرياض".to_string(),
+        map_url: String::new(),
+        accent: "#6c4fd8".to_string(),
+        has_logo: false,
+    };
+    let listing =
+        |offer_type: &str, location: &str, area: &str, price: &str, rooms: &str| PublicListing {
+            offer_type: offer_type.to_string(),
+            location: location.to_string(),
+            area: area.to_string(),
+            price: price.to_string(),
+            rooms: rooms.to_string(),
+            bathrooms: String::new(),
+            floors: String::new(),
+            frontages: String::new(),
+        };
+    let listings = vec![
+        listing("أرض للبيع", "حي الملقا", "625 م²", "2,450,000 ريال", ""),
+        listing("فيلا للبيع", "حي النرجس", "360 م²", "1,900,000 ريال", "5"),
+        listing(
+            "شقة للإيجار",
+            "حي الياسمين",
+            "180 م²",
+            "55,000 ريال سنوياً",
+            "3",
+        ),
+        listing("عمارة للبيع", "حي الخليج", "900 م²", "6,800,000 ريال", ""),
+    ];
+    html(&SitePage {
+        site,
+        listings,
+        sample: Some("/login"),
+    })
+}
+
 async fn to_site_address(State(s): State<SitesWeb>, Path(slug): Path<String>) -> Response {
     let host = format!("{slug}.{}", s.base_domain);
     match s.service.slug_for_host(&host, &s.base_domain).await {
@@ -189,7 +244,11 @@ async fn to_site_address(State(s): State<SitesWeb>, Path(slug): Path<String>) ->
 
 async fn render_site(s: &SitesWeb, slug: &str) -> Response {
     match s.service.public(slug).await {
-        Ok(Some(PublicSite { site, listings })) => html(&SitePage { site, listings }),
+        Ok(Some(PublicSite { site, listings })) => html(&SitePage {
+            site,
+            listings,
+            sample: None,
+        }),
         Ok(None) => not_found(),
         Err(e) => server_error(e),
     }
