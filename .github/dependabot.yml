@@ -55,8 +55,17 @@ updates:
   - package-ecosystem: docker
     directory: /
     schedule: { interval: weekly, day: sunday }
+    ignore:
+      # The build and runtime images must stay on the same Debian release.
+      - dependency-name: debian
+        update-types: ["version-update:semver-major"]
 
-  # Postgres image the server runs (deploy/docker-compose.yml).
+  # Postgres image the server runs (deploy/docker-compose.yml). A major
+  # version can't read the old data folder (it needs pg_upgrade or a dump and
+  # restore), so only minor/patch updates are proposed.
   - package-ecosystem: docker-compose
     directory: /deploy
     schedule: { interval: weekly, day: sunday }
+    ignore:
+      - dependency-name: postgres
+        update-types: ["version-update:semver-major"]
