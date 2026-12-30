@@ -11,6 +11,9 @@ use sqlx::PgPool;
 pub const INVITE_DAYS: i32 = 7;
 /// Most invites an office may have waiting at once.
 pub const MAX_PENDING_INVITES: i64 = 20;
+/// Most invite emails an office may send in 24 hours, counting re-sends
+/// and cancelled invites, so nobody can mail strangers without limit.
+pub const MAX_INVITES_PER_DAY: i64 = 30;
 
 #[derive(Debug, thiserror::Error)]
 pub enum TeamsError {
@@ -22,6 +25,8 @@ pub enum TeamsError {
     SelfInvite,
     #[error("too many pending invites")]
     TooManyInvites,
+    #[error("too many invites sent today")]
+    TooManyToday,
     #[error("not a member of that office")]
     NotMember,
     #[error("an owner can't leave their own office")]
@@ -44,6 +49,9 @@ impl TeamsError {
             TeamsError::TooManyInvites => {
                 format!("لديك {MAX_PENDING_INVITES} دعوة بانتظار القبول، ألغِ بعضها أولاً")
             }
+            TeamsError::TooManyToday => {
+                format!("أرسلت {MAX_INVITES_PER_DAY} دعوة خلال آخر ٢٤ ساعة، حاول غداً")
+            }
             TeamsError::Send(_) | TeamsError::Db(_) => "حدث خطأ، حاول مرة أخرى".into(),
         }
     }
@@ -56,6 +64,8 @@ pub enum JoinError {
     InvalidInvite,
     #[error("already a member of that office")]
     AlreadyMember,
+    #[error("the invite was sent to another email")]
+    WrongAccount,
     #[error(transparent)]
     Db(#[from] sqlx::Error),
 }
@@ -67,6 +77,9 @@ impl JoinError {
                 "رابط الدعوة غير صالح أو انتهت مدته. اطلب دعوة جديدة من مالك المكتب."
             }
             JoinError::AlreadyMember => "أنت عضو في هذا المكتب بالفعل. اختره من قائمة المكاتب.",
+            JoinError::WrongAccount => {
+                "هذه الدعوة مرسلة إلى بريد آخر. سجّل الخروج ثم ادخل بالبريد الذي وصلته الدعوة."
+            }
             JoinError::Db(_) => "حدث خطأ، حاول مرة أخرى",
         }
     }
@@ -77,6 +90,13 @@ impl JoinError {
 pub trait InviteSender: Send + Sync {
     /// `token` goes in the link `<public_url>/join/<token>`.
     async fn send_invite(&self, to: &str, office_name: &str, token: &str) -> Result<(), String>;
+}
+
+/// The other addresses a person signs in with (such as an Apple relay
+/// address), so an invite sent to one of them works. Production asks `auth`.
+#[async_trait::async_trait]
+pub trait SignInEmails: Send + Sync {
+    async fn other_sign_in_emails(&self, user_id: i64) -> Result<Vec<String>, String>;
 }
 
 /// Queues the invite email on the mailer's background job.
@@ -203,6 +223,7 @@ fn normalize_email(raw: &str) -> Result<String, TeamsError> {
 pub struct TeamsService {
     pool: PgPool,
     sender: Arc<dyn InviteSender>,
+    aliases: Option<Arc<dyn SignInEmails>>,
 }
 
 impl std::fmt::Debug for TeamsService {
@@ -218,7 +239,30 @@ fn lock_key(office: i64) -> i32 {
 
 impl TeamsService {
     pub fn new(pool: PgPool, sender: Arc<dyn InviteSender>) -> Self {
-        Self { pool, sender }
+        Self {
+            pool,
+            sender,
+            aliases: None,
+        }
+    }
+
+    /// Lets invites sent to a person's other sign-in addresses work too.
+    pub fn with_sign_in_emails(mut self, aliases: Arc<dyn SignInEmails>) -> Self {
+        self.aliases = Some(aliases);
+        self
+    }
+
+    /// Every address `user` signs in with, lowercase.
+    async fn emails_of(&self, user: &CurrentUser) -> Result<Vec<String>, JoinError> {
+        let mut emails = vec![user.email.trim().to_lowercase()];
+        if let Some(aliases) = &self.aliases {
+            let more = aliases.other_sign_in_emails(user.id).await.map_err(|e| {
+                tracing::warn!(error = %e, "could not read sign-in emails");
+                JoinError::WrongAccount
+            })?;
+            emails.extend(more.into_iter().map(|e| e.trim().to_lowercase()));
+        }
+        Ok(emails)
     }
 
     /// Makes sure `user` has their personal office (id = their user id).
@@ -388,9 +432,23 @@ impl TeamsService {
         .bind(owner.office)
         .fetch_one(&mut *tx)
         .await?;
+        let sent_today: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM teams.invite_sends
+              WHERE office_id = $1 AND sent_at > now() - interval '1 day'",
+        )
+        .bind(owner.office)
+        .fetch_one(&mut *tx)
+        .await?;
         if pending >= MAX_PENDING_INVITES {
             return Err(TeamsError::TooManyInvites);
         }
+        if sent_today >= MAX_INVITES_PER_DAY {
+            return Err(TeamsError::TooManyToday);
+        }
+        sqlx::query("INSERT INTO teams.invite_sends (office_id) VALUES ($1)")
+            .bind(owner.office)
+            .execute(&mut *tx)
+            .await?;
         sqlx::query(
             "INSERT INTO teams.invites (office_id, email, token_hash, expires_at)
              VALUES ($1, $2, $3, now() + make_interval(days => $4))",
@@ -450,20 +508,26 @@ impl TeamsService {
 
     /// `user` joins the office that invited them as an agent and starts
     /// working in it. Their other offices stay as they are.
+    /// The invite must have been sent to one of their sign-in addresses, so
+    /// a forwarded or planted link can't pull someone else into an office.
     pub async fn accept(&self, user: &CurrentUser, token: &str) -> Result<(), JoinError> {
         self.ensure_personal_office(user).await?;
+        let emails = self.emails_of(user).await?;
         let mut tx = self.pool.begin().await?;
-        let invite: Option<(i64, i64)> = sqlx::query_as(
-            "SELECT id, office_id FROM teams.invites
+        let invite: Option<(i64, i64, String)> = sqlx::query_as(
+            "SELECT id, office_id, email FROM teams.invites
               WHERE token_hash = $1 AND accepted_at IS NULL AND expires_at > now()
               FOR UPDATE",
         )
         .bind(sha256_hex(token))
         .fetch_optional(&mut *tx)
         .await?;
-        let Some((invite_id, office)) = invite else {
+        let Some((invite_id, office, invited)) = invite else {
             return Err(JoinError::InvalidInvite);
         };
+        if !emails.contains(&invited) {
+            return Err(JoinError::WrongAccount);
+        }
         let inserted = sqlx::query(
             "INSERT INTO teams.memberships (user_id, office_id, role, name, email)
              VALUES ($1, $2, 'agent', $3, $4) ON CONFLICT DO NOTHING",
@@ -533,6 +597,9 @@ impl TeamsService {
         )
         .execute(&self.pool)
         .await?;
+        sqlx::query("DELETE FROM teams.invite_sends WHERE sent_at < now() - interval '1 day'")
+            .execute(&self.pool)
+            .await?;
         Ok(())
     }
 

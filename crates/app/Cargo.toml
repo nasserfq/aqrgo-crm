@@ -9,6 +9,7 @@ name = "aqrgo-crm"
 path = "src/main.rs"
 
 [dependencies]
+async-trait.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 common.workspace = true
@@ -42,7 +43,6 @@ chrono.workspace = true
 testkit.workspace = true
 tower = { version = "0.5", features = ["util"] }
 http-body-util = "0.1"
-async-trait.workspace = true
 serde_json.workspace = true
 sentry = { workspace = true, features = ["test"] }
 sha2.workspace = true
