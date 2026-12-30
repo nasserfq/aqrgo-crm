@@ -18,7 +18,8 @@ pub mod web;
 
 pub use service::{
     invite_email, Invite, InviteSender, JoinError, MailerInviteSender, Member, OfficeChoice,
-    PendingInvite, TeamsError, TeamsService, INVITE_DAYS, MAX_PENDING_INVITES,
+    PendingInvite, SignInEmails, TeamsError, TeamsService, INVITE_DAYS, MAX_INVITES_PER_DAY,
+    MAX_PENDING_INVITES,
 };
 
 pub const SCHEMA: &str = "teams";

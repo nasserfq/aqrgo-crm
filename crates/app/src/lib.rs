@@ -64,6 +64,19 @@ impl std::fmt::Debug for Modules {
     }
 }
 
+/// Lets `teams` accept an invite sent to any address a person signs in with.
+struct AuthSignInEmails(auth::AuthService);
+
+#[async_trait::async_trait]
+impl teams::SignInEmails for AuthSignInEmails {
+    async fn other_sign_in_emails(&self, user_id: i64) -> Result<Vec<String>, String> {
+        self.0
+            .other_sign_in_emails(user_id)
+            .await
+            .map_err(|e| e.to_string())
+    }
+}
+
 impl Modules {
     pub fn new(
         pool: PgPool,
@@ -85,7 +98,8 @@ impl Modules {
             public_url: web_config.public_url.clone(),
         });
         let teams = teams::web::TeamsWeb::new(
-            teams::TeamsService::new(pool.clone(), invites),
+            teams::TeamsService::new(pool.clone(), invites)
+                .with_sign_in_emails(Arc::new(AuthSignInEmails(auth.clone()))),
             &web_config.public_url,
         );
         let sites = sites::web::SitesWeb::new(

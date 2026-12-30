@@ -5,6 +5,7 @@
 <section class="card narrow team">
   {% if let Some(i) = invite %}
   <h1>دعوة للانضمام إلى {{ i.office_name }}</h1>
+  <p class="muted">الدعوة مرسلة إلى <bdi dir="ltr">{{ i.email }}</bdi>، وتقبلها فقط وأنت داخل بهذا البريد.</p>
   <p>ستعمل في جدول عروض المكتب مع بقية الفريق. تضيف العروض من الموقع والتطبيق وتيليجرام وواتساب، وتعدّل ما أضفته أنت.</p>
   <p class="muted">مكاتبك الأخرى تبقى كما هي، وتنتقل بينها من صفحة الفريق.</p>
   {% if let Some(err) = error %}<p class="error" role="alert">{{ err }}</p>{% endif %}
