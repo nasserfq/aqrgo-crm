@@ -244,7 +244,9 @@ pub async fn require_user(
             next.run(req).await
         }
         None if req.method() == axum::http::Method::GET && req.uri().path() == "/" => {
-            render(&LandingPage)
+            render(&LandingPage {
+                notice: landing_notice(req.uri().query()),
+            })
         }
         None if req.headers().contains_key("hx-request") => {
             (StatusCode::UNAUTHORIZED, [("hx-redirect", "/login")]).into_response()
@@ -341,7 +343,19 @@ async fn terms_page(State(s): State<AuthWeb>) -> Response {
 /// The public front page, shown at `/` to visitors who are not signed in.
 #[derive(Template)]
 #[template(path = "landing.html")]
-struct LandingPage;
+struct LandingPage {
+    /// A line at the top saying what just happened, such as a deleted account.
+    notice: Option<&'static str>,
+}
+
+/// The landing page's notice for the address it was opened with.
+fn landing_notice(query: Option<&str>) -> Option<&'static str> {
+    query
+        .into_iter()
+        .flat_map(|q| q.split('&'))
+        .any(|pair| pair == "deleted=1")
+        .then_some("انحذف حسابك وكل بياناته نهائياً.")
+}
 
 #[derive(Template)]
 #[template(path = "login.html")]
