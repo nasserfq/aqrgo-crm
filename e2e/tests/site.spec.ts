@@ -7,7 +7,7 @@ test.describe('visitors', () => {
   test('see the landing page with a way in', async ({ page }) => {
     await page.goto('/');
     await expect(page.getByRole('heading', { level: 1 })).toContainText('جدولك');
-    await expect(page.getByText('أرسل العرض على واتساب أو تيليجرام')).toBeVisible();
+    await expect(page.getByText('اربط بوت واتساب أو تيليجرام وأرسل له العروض')).toBeVisible();
     await page.getByRole('heading', { name: 'كيف يشتغل AQRGO' }).scrollIntoViewIfNeeded();
     await expect(page.getByRole('heading', { name: 'كيف يشتغل AQRGO' })).toBeVisible();
     await expectNoSidewaysScroll(page);

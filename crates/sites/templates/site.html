@@ -7,6 +7,7 @@
 <meta name="description" content="{% if !site.about.is_empty() %}{{ site.about }}{% else %}{{ site.company_name }}{% endif %}">
 <meta property="og:title" content="{{ site.company_name }}">
 <meta property="og:type" content="website">
+{% if sample.is_some() %}<meta name="robots" content="noindex">{% endif %}
 {% if site.has_logo %}<link rel="icon" href="/logo">{% endif %}
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -118,9 +119,14 @@ footer a { color: var(--muted); }
   .hero .actions .btn { flex: 1 1 100%; }
 }
 @media (hover: hover) { .btn:hover { transform: translateY(-1px); } }
+/* Opened from the landing page on the same address, which opts in to page transitions. */
+@view-transition { navigation: auto; }
+.sample-bar { margin: 0; padding: 12px 20px; text-align: center; background: var(--ink); color: #fff; font-size: 14px; }
+.sample-bar a { color: inherit; font-weight: 600; }
 </style>
 </head>
 <body>
+{% if let Some(start) = sample %}<p class="sample-bar">هذا موقع تجريبي بعروض ومكتب من خيالنا. موقعك يطلع بنفس الشكل بعروضك أنت. <a href="{{ start }}">ابدأ مجاناً</a></p>{% endif %}
 {% let wa = site.whatsapp_link() %}
 {% let tel = site.phone_link() %}
 <header class="top">
