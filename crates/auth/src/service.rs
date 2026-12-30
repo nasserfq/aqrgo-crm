@@ -697,6 +697,17 @@ impl AuthService {
         .unwrap_or(false))
     }
 
+    /// The addresses besides the primary one that sign in to `user_id`
+    /// (such as an Apple "Hide My Email" relay address), lowercase.
+    pub async fn other_sign_in_emails(&self, user_id: i64) -> Result<Vec<String>, AuthError> {
+        Ok(sqlx::query_scalar(
+            "SELECT email FROM auth.sign_in_emails WHERE user_id = $1 ORDER BY created_at",
+        )
+        .bind(user_id)
+        .fetch_all(&self.pool)
+        .await?)
+    }
+
     /// Everything the auth module keeps about one account, for the person's
     /// own data export (PDPL right of access). `None` once it is deleted.
     pub async fn account_record(&self, user_id: i64) -> Result<Option<AccountRecord>, AuthError> {

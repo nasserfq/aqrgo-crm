@@ -73,15 +73,9 @@ async fn everyone_starts_as_owner_of_their_personal_office() {
 }
 
 /// Owner 1 invites `email`; person `id` accepts. Returns the agent, placed.
-async fn join(
-    teams: &TeamsService,
-    outbox: &Outbox,
-    owner: &CurrentUser,
-    id: i64,
-    email: &str,
-) -> CurrentUser {
+async fn join(teams: &TeamsService, outbox: &Outbox, owner: &CurrentUser, id: i64) -> CurrentUser {
     teams.place(owner.clone()).await.unwrap();
-    teams.invite(owner, email).await.unwrap();
+    teams.invite(owner, &format!("u{id}@x.sa")).await.unwrap();
     let agent = teams
         .place(person(id, &format!("وسيط {id}")))
         .await
@@ -97,11 +91,11 @@ async fn join(
 async fn an_invited_agent_joins_and_starts_working_in_that_office() {
     let (teams, outbox, _) = setup().await;
     let owner = teams.place(person(1, "أبو فهد")).await.unwrap();
-    teams.invite(&owner, " Agent@X.sa ").await.unwrap();
+    teams.invite(&owner, " U2@X.sa ").await.unwrap();
     let (to, office_name, _) = outbox.last();
     assert_eq!(
         (to.as_str(), office_name.as_str()),
-        ("agent@x.sa", "مكتب أبو فهد")
+        ("u2@x.sa", "مكتب أبو فهد")
     );
     let invite = teams
         .invite_for(&outbox.last_token())
@@ -125,8 +119,8 @@ async fn a_person_belongs_to_several_offices_and_switches_between_them() {
     let (teams, outbox, _) = setup().await;
     let one = person(1, "أ");
     let three = person(3, "ج");
-    join(&teams, &outbox, &one, 2, "b@x.sa").await;
-    join(&teams, &outbox, &three, 2, "b@x.sa").await;
+    join(&teams, &outbox, &one, 2).await;
+    join(&teams, &outbox, &three, 2).await;
 
     let mine: Vec<_> = teams
         .offices_of(2)
@@ -176,11 +170,11 @@ async fn switching_to_an_office_you_dont_belong_to_is_refused() {
 async fn an_invite_link_works_once() {
     let (teams, outbox, _) = setup().await;
     let owner = teams.place(person(1, "أ")).await.unwrap();
-    teams.invite(&owner, "a@x.sa").await.unwrap();
+    teams.invite(&owner, "u2@x.sa").await.unwrap();
     let token = outbox.last_token();
     teams.accept(&person(2, "ب"), &token).await.unwrap();
     assert!(matches!(
-        teams.accept(&person(3, "ج"), &token).await,
+        teams.accept(&person(2, "ب"), &token).await,
         Err(JoinError::InvalidInvite)
     ));
     assert!(matches!(
@@ -193,7 +187,7 @@ async fn an_invite_link_works_once() {
 async fn an_invite_expires_after_seven_days() {
     let (teams, outbox, pool) = setup().await;
     let owner = teams.place(person(1, "أ")).await.unwrap();
-    teams.invite(&owner, "a@x.sa").await.unwrap();
+    teams.invite(&owner, "u2@x.sa").await.unwrap();
     sqlx::query("UPDATE teams.invites SET expires_at = now() - interval '1 day'")
         .execute(&pool)
         .await
@@ -213,15 +207,10 @@ async fn an_invite_expires_after_seven_days() {
 async fn joining_an_office_twice_or_your_own_is_refused() {
     let (teams, outbox, _) = setup().await;
     let owner = teams.place(person(1, "أ")).await.unwrap();
-    join(&teams, &outbox, &owner, 2, "b@x.sa").await;
-    teams.invite(&owner, "b2@x.sa").await.unwrap();
+    join(&teams, &outbox, &owner, 2).await;
+    teams.invite(&owner, "u2@x.sa").await.unwrap();
     assert!(matches!(
         teams.accept(&person(2, "ب"), &outbox.last_token()).await,
-        Err(JoinError::AlreadyMember)
-    ));
-    teams.invite(&owner, "c@x.sa").await.unwrap();
-    assert!(matches!(
-        teams.accept(&owner, &outbox.last_token()).await,
         Err(JoinError::AlreadyMember)
     ));
 }
@@ -238,7 +227,7 @@ async fn only_owners_invite_and_not_themselves() {
         teams.invite(&owner, "not-an-email").await,
         Err(TeamsError::InvalidEmail)
     ));
-    let agent = join(&teams, &outbox, &owner, 2, "b@x.sa").await;
+    let agent = join(&teams, &outbox, &owner, 2).await;
     assert!(matches!(
         teams.invite(&agent, "c@x.sa").await,
         Err(TeamsError::NotOwner)
@@ -249,8 +238,8 @@ async fn only_owners_invite_and_not_themselves() {
 async fn leaving_or_being_removed_sends_the_agent_back_to_their_personal_office() {
     let (teams, outbox, _) = setup().await;
     let owner = teams.place(person(1, "أ")).await.unwrap();
-    let two = join(&teams, &outbox, &owner, 2, "b@x.sa").await;
-    let three = join(&teams, &outbox, &owner, 3, "c@x.sa").await;
+    let two = join(&teams, &outbox, &owner, 2).await;
+    let three = join(&teams, &outbox, &owner, 3).await;
 
     teams.leave(&two).await.unwrap();
     assert_eq!(teams.place(person(2, "x")).await.unwrap().office, 2);
@@ -314,7 +303,7 @@ async fn an_office_has_at_most_twenty_pending_invites() {
 async fn deleting_an_account_ends_its_memberships_and_its_office() {
     let (teams, outbox, pool) = setup().await;
     let owner = teams.place(person(1, "أ")).await.unwrap();
-    join(&teams, &outbox, &owner, 2, "b@x.sa").await;
+    join(&teams, &outbox, &owner, 2).await;
     assert!(teams.has_agents(1).await.unwrap());
     assert!(!teams.has_agents(2).await.unwrap());
 
@@ -348,4 +337,74 @@ async fn the_retention_sweep_forgets_old_invites_but_keeps_waiting_ones() {
         .await
         .unwrap();
     assert_eq!(left, vec!["new@x.sa".to_string()]);
+}
+
+#[tokio::test]
+async fn an_invite_only_works_for_the_email_it_was_sent_to() {
+    let (teams, outbox, _) = setup().await;
+    let owner = teams.place(person(1, "أ")).await.unwrap();
+    teams.invite(&owner, "u2@x.sa").await.unwrap();
+    let token = outbox.last_token();
+    // Someone else who got hold of the link can't use it...
+    assert!(matches!(
+        teams.accept(&person(3, "ج"), &token).await,
+        Err(JoinError::WrongAccount)
+    ));
+    assert_eq!(teams.place(person(3, "ج")).await.unwrap().office, 3);
+    assert_eq!(teams.members(1).await.unwrap().len(), 1);
+    // ...and it still works for the person it was meant for.
+    teams.accept(&person(2, "ب"), &token).await.unwrap();
+    assert_eq!(teams.place(person(2, "ب")).await.unwrap().office, 1);
+}
+
+/// Sign-in addresses linked to one account (like an Apple relay address).
+struct Aliases;
+
+#[async_trait::async_trait]
+impl teams::SignInEmails for Aliases {
+    async fn other_sign_in_emails(&self, user_id: i64) -> Result<Vec<String>, String> {
+        Ok(if user_id == 2 {
+            vec!["relay@privaterelay.appleid.com".into()]
+        } else {
+            vec![]
+        })
+    }
+}
+
+#[tokio::test]
+async fn an_invite_to_a_linked_sign_in_email_works() {
+    let (teams, outbox, _) = setup().await;
+    let teams = teams.with_sign_in_emails(Arc::new(Aliases));
+    let owner = teams.place(person(1, "أ")).await.unwrap();
+    teams
+        .invite(&owner, "Relay@PrivateRelay.AppleID.com")
+        .await
+        .unwrap();
+    teams
+        .accept(&person(2, "ب"), &outbox.last_token())
+        .await
+        .unwrap();
+    assert_eq!(teams.place(person(2, "ب")).await.unwrap().office, 1);
+}
+
+#[tokio::test]
+async fn re_inviting_or_cancelling_does_not_get_past_the_daily_send_limit() {
+    let (teams, outbox, _) = setup().await;
+    let owner = teams.place(person(1, "أ")).await.unwrap();
+    for _ in 0..teams::MAX_INVITES_PER_DAY {
+        teams.invite(&owner, "same@x.sa").await.unwrap();
+    }
+    assert!(matches!(
+        teams.invite(&owner, "same@x.sa").await,
+        Err(TeamsError::TooManyToday)
+    ));
+    // Cancelling frees a pending slot but not the day's sending budget.
+    let id = teams.pending_invites(1).await.unwrap()[0].id;
+    assert!(teams.cancel_invite(&owner, id).await.unwrap());
+    assert!(matches!(
+        teams.invite(&owner, "other@x.sa").await,
+        Err(TeamsError::TooManyToday)
+    ));
+    let sent = outbox.0.lock().unwrap().len();
+    assert_eq!(sent, usize::try_from(teams::MAX_INVITES_PER_DAY).unwrap());
 }
