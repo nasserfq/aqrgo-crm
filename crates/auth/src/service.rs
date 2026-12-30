@@ -580,22 +580,36 @@ impl AuthService {
     }
 
     /// Deletes the account inside an existing transaction so all modules commit atomically.
+    /// Returns when the account was made (None if it was already gone): with
+    /// the id it names this one account even if a restored database later
+    /// hands the same id to someone else.
     pub async fn delete_user_tx(
         conn: &mut sqlx::PgConnection,
         user_id: i64,
-    ) -> Result<(), AuthError> {
-        let email: Option<String> =
-            sqlx::query_scalar("DELETE FROM auth.users WHERE id = $1 RETURNING email")
+    ) -> Result<Option<DateTime<Utc>>, AuthError> {
+        let row: Option<(String, DateTime<Utc>)> =
+            sqlx::query_as("DELETE FROM auth.users WHERE id = $1 RETURNING email, created_at")
                 .bind(user_id)
                 .fetch_optional(&mut *conn)
                 .await?;
-        if let Some(email) = email {
-            sqlx::query("DELETE FROM auth.login_codes WHERE email = $1")
-                .bind(email)
-                .execute(&mut *conn)
-                .await?;
-        }
-        Ok(())
+        let Some((email, created_at)) = row else {
+            return Ok(None);
+        };
+        sqlx::query("DELETE FROM auth.login_codes WHERE email = $1")
+            .bind(email)
+            .execute(&mut *conn)
+            .await?;
+        Ok(Some(created_at))
+    }
+
+    /// When the account was made, or None if there is no such account.
+    pub async fn created_at(&self, user_id: i64) -> Result<Option<DateTime<Utc>>, AuthError> {
+        Ok(
+            sqlx::query_scalar("SELECT created_at FROM auth.users WHERE id = $1")
+                .bind(user_id)
+                .fetch_optional(&self.pool)
+                .await?,
+        )
     }
 
     pub async fn sign_out(&self, token: &str) -> Result<(), AuthError> {

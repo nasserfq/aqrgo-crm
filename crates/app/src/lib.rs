@@ -12,6 +12,7 @@ use axum::{
 use sqlx::PgPool;
 
 pub mod config;
+mod erasure_log;
 mod privacy;
 pub mod telemetry;
 
@@ -50,6 +51,9 @@ pub struct Modules {
     /// up the AI for the others). The bots share it, so a person has one
     /// budget whether they paste in the app or message Telegram or WhatsApp.
     pub ai_budget: common::rate_limit::AiBudget,
+    /// File of deleted accounts, outside the database and its backups, so a
+    /// restore can't bring them back (see `erasure_log`). None: not kept.
+    pub erasure_log: Option<std::path::PathBuf>,
     pool: PgPool,
 }
 
@@ -103,6 +107,7 @@ impl Modules {
             whatsapp,
             extractor: None,
             ai_budget: common::rate_limit::AiBudget::default(),
+            erasure_log: None,
             pool,
         }
     }
@@ -124,6 +129,34 @@ impl Modules {
             .cleanup()
             .await
             .map_err(|e| e.to_string())
+    }
+
+    /// Deletes again every account in the erasure log that is back in the
+    /// database, which happens after a restore from a backup older than the
+    /// deletion. Run on start; returns how many accounts it deleted. An
+    /// account counts as the same one only if its id and creation time both
+    /// match, so a new account that reuses an id is left alone.
+    pub async fn replay_erasures(&self, log: &std::path::Path) -> Result<usize, String> {
+        let erasures = erasure_log::recent(log, chrono::Utc::now())
+            .map_err(|e| format!("erasure log: {e}"))?;
+        let mut erased = 0;
+        for e in erasures {
+            let created = self
+                .auth_web
+                .service
+                .created_at(e.user_id)
+                .await
+                .map_err(|e| e.to_string())?;
+            if created.map(|c| c.timestamp_micros()) == Some(e.created_micros) {
+                privacy::erase_user(self, e.user_id).await?;
+                tracing::warn!(
+                    user = e.user_id,
+                    "deleted account came back from a backup; deleted it again"
+                );
+                erased += 1;
+            }
+        }
+        Ok(erased)
     }
 }
 

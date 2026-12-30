@@ -157,6 +157,7 @@ pub fn public_router(state: AuthWeb) -> Router {
         .route("/auth/apple", get(apple_start))
         .route("/auth/logout", post(logout))
         .route("/privacy", get(privacy_page))
+        .route("/terms", get(terms_page))
         .with_state(state)
 }
 
@@ -320,6 +321,19 @@ struct PrivacyPage {
 
 async fn privacy_page(State(s): State<AuthWeb>) -> Response {
     render(&PrivacyPage {
+        contact: s.config.contact_email(),
+    })
+}
+
+/// The terms of use, including the refund policy (linked from /privacy).
+#[derive(Template)]
+#[template(path = "terms.html")]
+struct TermsPage {
+    contact: String,
+}
+
+async fn terms_page(State(s): State<AuthWeb>) -> Response {
+    render(&TermsPage {
         contact: s.config.contact_email(),
     })
 }

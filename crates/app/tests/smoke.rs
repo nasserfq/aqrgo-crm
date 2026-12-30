@@ -549,6 +549,23 @@ async fn a_mistyped_address_shows_an_arabic_page_not_found() {
 }
 
 #[tokio::test]
+async fn the_terms_of_use_are_public_and_linked_from_the_privacy_policy() {
+    let (app, _) = app().await;
+    let (status, _, _, html) = call(&app, get("/terms", None)).await;
+    assert_eq!(status, StatusCode::OK);
+    for part in [
+        "شروط الاستخدام",
+        "الاسترجاع والاستبدال",
+        "رخصة الإعلان العقاري",
+        "nafa050@gmail.com",
+    ] {
+        assert!(html.contains(part), "the terms cover {part}");
+    }
+    let (_, _, _, privacy) = call(&app, get("/privacy", None)).await;
+    assert!(privacy.contains("href=\"/terms\""));
+}
+
+#[tokio::test]
 async fn the_privacy_policy_is_public() {
     let (app, _) = app().await;
     let (status, _, _, html) = call(&app, get("/privacy", None)).await;
@@ -566,6 +583,9 @@ async fn the_privacy_policy_is_public() {
         "سحب الموافقة",
         "خارج المملكة",
         "كم نحتفظ بها",
+        "ملفات تعريف الارتباط",
+        "إتلاف البيانات",
+        "النسخ الاحتياطية",
     ] {
         assert!(html.contains(right), "the policy covers {right}");
     }
@@ -655,6 +675,101 @@ async fn a_person_deletes_their_account_from_the_website() {
     let again = sign_in(&app, &inbox, "nasser@example.com").await;
     let (_, _, _, page) = call(&app, get("/", Some(&again))).await;
     assert!(!page.contains("حي العارض"));
+}
+
+/// Tables that hold a person's account and rows, in restore order.
+const BACKED_UP: [&str; 5] = [
+    "auth.users",
+    "teams.offices",
+    "teams.memberships",
+    "teams.current_office",
+    "listings.listings",
+];
+
+async fn count(pool: &sqlx::PgPool, table: &str) -> i64 {
+    sqlx::query_scalar(&format!("SELECT count(*) FROM {table}"))
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn a_deleted_account_stays_deleted_when_an_older_backup_is_restored() {
+    let pool = testkit::fresh_pool().await;
+    app::migrate(&pool).await.unwrap();
+    let db: String = sqlx::query_scalar("SELECT current_database()")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let log = std::env::temp_dir().join(format!("aqrgo-erasures-{db}.log"));
+    let inbox = Inbox::default();
+    let mut modules = app::Modules::new(
+        pool.clone(),
+        jobs::Jobs::new(pool.clone()),
+        Arc::new(inbox.clone()),
+        auth::AuthConfig::default(),
+        auth::web::WebConfig {
+            public_url: "http://localhost".into(),
+            google: None,
+            telegram_bot: None,
+            whatsapp_number: None,
+            apple_web_client_id: None,
+        },
+        None,
+        None,
+    );
+    modules.erasure_log = Some(log.clone());
+    let app = app::router(&modules);
+    let me = sign_in(&app, &inbox, "nasser@example.com").await;
+    add_row(&app, &me, "حي الياسمين").await;
+
+    // Last night's backup holds the account and its row.
+    for (i, table) in BACKED_UP.iter().enumerate() {
+        sqlx::query(&format!(
+            "CREATE TABLE public.snap{i} AS SELECT * FROM {table}"
+        ))
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+
+    let (status, ..) = call(&app, form("/account/delete", "", Some(&me))).await;
+    assert_eq!(status, StatusCode::SEE_OTHER);
+    assert_eq!(count(&pool, "auth.users").await, 0);
+
+    // The server is restored from that backup, so the account is back.
+    let restore = |pool: sqlx::PgPool| async move {
+        for (i, table) in BACKED_UP.iter().enumerate() {
+            sqlx::query(&format!("INSERT INTO {table} SELECT * FROM public.snap{i}"))
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+    };
+    restore(pool.clone()).await;
+    assert_eq!(count(&pool, "auth.users").await, 1);
+    assert_eq!(count(&pool, "listings.listings").await, 1);
+
+    // On start the app replays the deletions kept outside the database.
+    assert_eq!(modules.replay_erasures(&log).await.unwrap(), 1);
+    assert_eq!(count(&pool, "auth.users").await, 0);
+    assert_eq!(count(&pool, "listings.listings").await, 0);
+    assert_eq!(count(&pool, "teams.memberships").await, 0);
+
+    // A restored sequence can hand the same id to a new person; their
+    // account was made at another time, so the replay leaves it alone.
+    sqlx::query("UPDATE public.snap0 SET created_at = now() + interval '1 day'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    restore(pool.clone()).await;
+    assert_eq!(modules.replay_erasures(&log).await.unwrap(), 0);
+    assert_eq!(count(&pool, "auth.users").await, 1);
+
+    // The log keeps ids and times only, never an email or a name.
+    let kept = std::fs::read_to_string(&log).unwrap();
+    assert!(!kept.contains("nasser"), "no email in the erasure log");
+    std::fs::remove_file(&log).unwrap();
 }
 
 fn with_header(mut req: Request<Body>, name: &'static str, value: &str) -> Request<Body> {

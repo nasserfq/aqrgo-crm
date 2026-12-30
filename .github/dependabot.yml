@@ -1,0 +1,62 @@
+# Dependabot: weekly pull requests for outdated or vulnerable packages, plus
+# security-update PRs as soon as an advisory lands (enable "Dependabot
+# security updates" in the repo's Settings > Code security). Each PR runs the
+# full test + e2e suite; review the changelog, then merge.
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    schedule: { interval: weekly, day: sunday }
+    open-pull-requests-limit: 5
+    groups:
+      rust-minor:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /e2e
+    schedule: { interval: weekly, day: sunday }
+    groups:
+      e2e:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /desktop
+    schedule: { interval: weekly, day: sunday }
+    groups:
+      desktop:
+        update-types: [minor, patch]
+
+  # Expo pins its packages to one SDK; a major bump is an SDK upgrade done by
+  # hand (npx expo install --fix), so Dependabot only proposes minor/patch.
+  - package-ecosystem: npm
+    directory: /mobile
+    schedule: { interval: weekly, day: sunday }
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+    groups:
+      mobile:
+        update-types: [minor, patch]
+
+  - package-ecosystem: cargo
+    directory: /desktop/src-tauri
+    schedule: { interval: weekly, day: sunday }
+    groups:
+      desktop-rust:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly, day: sunday }
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: docker
+    directory: /
+    schedule: { interval: weekly, day: sunday }
+
+  # Postgres image the server runs (deploy/docker-compose.yml).
+  - package-ecosystem: docker-compose
+    directory: /deploy
+    schedule: { interval: weekly, day: sunday }

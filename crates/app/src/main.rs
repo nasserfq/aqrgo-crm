@@ -175,6 +175,18 @@ async fn run(cfg: Config) -> anyhow::Result<()> {
         }
     });
     modules.extractor = extractor.clone();
+    // Accounts deleted after the backup a restore came from are deleted
+    // again before anyone can sign in to them (docs/privacy/pdpl.md).
+    modules.erasure_log = cfg.erasure_log.clone();
+    if let Some(log) = &cfg.erasure_log {
+        match modules.replay_erasures(log).await {
+            Ok(0) => {}
+            Ok(n) => tracing::warn!(accounts = n, "re-deleted accounts restored from a backup"),
+            Err(e) => tracing::error!(error = %e, "erasure log replay failed"),
+        }
+    } else {
+        tracing::warn!("ERASURE_LOG not set: a backup restore could bring back deleted accounts");
+    }
     let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
     {
         // Personal data is kept only as long as it is needed (PDPL).

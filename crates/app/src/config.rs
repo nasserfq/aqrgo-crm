@@ -31,6 +31,9 @@ pub struct Config {
     pub sentry: crate::telemetry::SentryConfig,
     /// Use AWS (SES/Bedrock). Off in local development without credentials.
     pub aws_enabled: bool,
+    /// ERASURE_LOG: file of deleted accounts kept outside the database, so a
+    /// backup restore can't bring them back. Unset in local development.
+    pub erasure_log: Option<std::path::PathBuf>,
 }
 
 #[derive(Clone, Debug)]
@@ -120,6 +123,7 @@ impl Config {
             typesafe_model: opt("TYPESAFE_MODEL"),
             sentry: crate::telemetry::SentryConfig::from_env(opt)?,
             aws_enabled: opt("AWS_REGION").is_some(),
+            erasure_log: opt("ERASURE_LOG").map(Into::into),
         })
     }
 }

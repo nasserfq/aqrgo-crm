@@ -34,32 +34,39 @@ pub(crate) async fn erase_account(m: &Modules, user: &CurrentUser) -> Result<(),
         Ok(true) => return Err(DeleteError::HasAgents),
         Err(e) => return Err(DeleteError::Failed(e.to_string())),
     }
-    let result: Result<(), String> = async {
-        let mut tx = m.pool.begin().await.map_err(|e| e.to_string())?;
-        teams::TeamsService::forget_user_tx(&mut tx, user.id)
-            .await
-            .map_err(|e| e.to_string())?;
-        push::PushService::forget_owner_tx(&mut tx, user.id)
-            .await
-            .map_err(|e| e.to_string())?;
-        sites::SitesService::forget_owner_tx(&mut tx, user.id)
-            .await
-            .map_err(|e| e.to_string())?;
-        telegram::forget_owner_tx(&mut tx, user.id)
-            .await
-            .map_err(|e| e.to_string())?;
-        listings::ListingsService::forget_owner_tx(&mut tx, user.id)
-            .await
-            .map_err(|e| e.to_string())?;
-        auth::AuthService::delete_user_tx(&mut tx, user.id)
-            .await
-            .map_err(|e| e.to_string())?;
-        tx.commit().await.map_err(|e| e.to_string())
-    }
-    .await;
-    result.map_err(DeleteError::Failed)?;
+    erase_user(m, user.id).await.map_err(DeleteError::Failed)?;
     tracing::info!(user = user.id, "account deleted");
     Ok(())
+}
+
+/// The deletion itself. With an erasure log configured, the deletion is
+/// written there before the transaction commits, so a restored backup can
+/// never bring back an account whose deletion was confirmed to the person.
+pub(crate) async fn erase_user(m: &Modules, user_id: i64) -> Result<(), String> {
+    let mut tx = m.pool.begin().await.map_err(|e| e.to_string())?;
+    teams::TeamsService::forget_user_tx(&mut tx, user_id)
+        .await
+        .map_err(|e| e.to_string())?;
+    push::PushService::forget_owner_tx(&mut tx, user_id)
+        .await
+        .map_err(|e| e.to_string())?;
+    sites::SitesService::forget_owner_tx(&mut tx, user_id)
+        .await
+        .map_err(|e| e.to_string())?;
+    telegram::forget_owner_tx(&mut tx, user_id)
+        .await
+        .map_err(|e| e.to_string())?;
+    listings::ListingsService::forget_owner_tx(&mut tx, user_id)
+        .await
+        .map_err(|e| e.to_string())?;
+    let created_at = auth::AuthService::delete_user_tx(&mut tx, user_id)
+        .await
+        .map_err(|e| e.to_string())?;
+    if let (Some(path), Some(created_at)) = (&m.erasure_log, created_at) {
+        crate::erasure_log::append(path, user_id, created_at)
+            .map_err(|e| format!("erasure log: {e}"))?;
+    }
+    tx.commit().await.map_err(|e| e.to_string())
 }
 
 const HAS_AGENTS: &str = "في مكتبك وسطاء. أزلهم أولاً من صفحة الفريق في الموقع ثم احذف الحساب.";

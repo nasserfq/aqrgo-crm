@@ -12,6 +12,16 @@ test('the privacy policy states PDPL compliance and the landing page links it', 
   await expectNoSidewaysScroll(page);
 });
 
+test('the privacy policy covers cookies and data destruction and links the terms of use', async ({ page }) => {
+  await page.goto('/privacy');
+  await expect(page.getByRole('heading', { name: 'ملفات تعريف الارتباط (الكوكيز)' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'إتلاف البيانات' })).toBeVisible();
+  await page.getByRole('link', { name: 'شروط الاستخدام' }).click();
+  await expect(page).toHaveURL(/\/terms$/);
+  await expect(page.getByRole('heading', { name: 'الاسترجاع والاستبدال' })).toBeVisible();
+  await expectNoSidewaysScroll(page);
+});
+
 test('a person corrects their name, downloads their data, then deletes the account', async ({ page }) => {
   const email = freshEmail('pdpl');
   await signIn(page, email);
