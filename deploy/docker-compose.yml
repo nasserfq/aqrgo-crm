@@ -26,7 +26,7 @@ services:
         aliases: [aqrgo-crm-app]
 
   db:
-    image: postgres:17-alpine
+    image: postgres:19-alpine
     restart: unless-stopped
     environment:
       POSTGRES_DB: crm
@@ -44,7 +44,7 @@ services:
   # every user's leads, and the server is shared with other apps, so the
   # folder and files are readable by root only (umask 077, chmod 700/600).
   backup:
-    image: postgres:17-alpine
+    image: postgres:19-alpine
     restart: unless-stopped
     environment:
       PGPASSWORD: ${POSTGRES_PASSWORD}
