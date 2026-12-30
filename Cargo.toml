@@ -22,7 +22,7 @@ thiserror = "2"
 teloxide-core = { version = "0.13", default-features = false, features = ["rustls"] }
 icu_calendar = "2"
 hmac = "0.12"
-sha2 = "0.10"
+sha2 = "0.11"
 hex = "0.4"
 subtle = "2"
 axum-extra = { version = "0.10", features = ["cookie"] }
