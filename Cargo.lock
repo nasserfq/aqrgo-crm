@@ -240,7 +240,7 @@ dependencies = [
  "hex",
  "jsonwebtoken",
  "mailer",
- "rand 0.8.8",
+ "rand 0.10.3",
  "reqwest 0.12.28",
  "serde",
  "serde_json",
@@ -2402,7 +2402,7 @@ dependencies = [
  "common",
  "form_urlencoded",
  "http-body-util",
- "rand 0.8.8",
+ "rand 0.10.3",
  "serde",
  "serde_json",
  "sqlx",
@@ -4349,7 +4349,7 @@ dependencies = [
  "common",
  "hex",
  "mailer",
- "rand 0.8.8",
+ "rand 0.10.3",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -4421,7 +4421,7 @@ dependencies = [
 name = "testkit"
 version = "0.1.0"
 dependencies = [
- "rand 0.8.8",
+ "rand 0.10.3",
  "sqlx",
 ]
 
