@@ -1228,6 +1228,77 @@ async fn the_desktop_app_signs_in_with_google_through_its_own_link() {
     assert_eq!(location, "/login?error=google");
 }
 
+#[tokio::test]
+async fn the_desktop_app_gets_its_code_only_after_the_person_confirms() {
+    let (app, modules) = app_with_google().await;
+    let challenge = hex::encode(sha2::Sha256::digest(b"desktop-verifier"));
+    let user_id = modules
+        .auth_web
+        .service
+        .upsert_verified_email("nasser@example.com", "Nasser")
+        .await
+        .unwrap();
+    let code = modules
+        .auth_web
+        .handoff
+        .issue(user_id, challenge)
+        .await
+        .unwrap();
+    // What the Google callback leaves in the browser for a desktop sign-in.
+    let pending = format!(
+        "aqrgo_desktop_pending={code}:{}",
+        hex::encode("nasser@example.com")
+    );
+
+    // The page names the account and warns, but holds no code yet, so a
+    // sign-in some other program started doesn't finish with one tap.
+    let (status, confirm) = page_with_cookie(&app, "/auth/google/confirm", &pending).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(confirm.contains("nasser@example.com"));
+    assert!(confirm.contains("إذا لم تبدأ"));
+    assert!(!confirm.contains(&code));
+    assert!(!confirm.contains("aqrgo-desktop://auth?code"));
+
+    // Another site can't press the button for them.
+    let (status, _, _) = post_form(
+        &app,
+        "/auth/google/confirm",
+        "",
+        Some(&pending),
+        "cross-site",
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    // Pressing it hands the code to the app link and forgets it.
+    let res = app
+        .clone()
+        .oneshot(
+            Request::post("/auth/google/confirm")
+                .header(header::COOKIE, &pending)
+                .header("sec-fetch-site", "same-origin")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let cleared = res
+        .headers()
+        .get_all(header::SET_COOKIE)
+        .iter()
+        .any(|v| v.to_str().unwrap().starts_with("aqrgo_desktop_pending=;"));
+    assert!(cleared, "the pending code is forgotten");
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    let back = String::from_utf8_lossy(&bytes).to_string();
+    assert!(back.contains(&format!(r#"href="aqrgo-desktop://auth?code={code}""#)));
+
+    // Without the pending cookie there is nothing to confirm.
+    let (status, back) = page_with_cookie(&app, "/auth/google/confirm", "x=y").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(back.contains(r#"href="aqrgo-desktop://auth?error=google""#));
+}
+
 fn apple_web_token(aud: &str, nonce: &str) -> String {
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)

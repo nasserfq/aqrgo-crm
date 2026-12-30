@@ -33,6 +33,9 @@ const APP_RETURN: &str = "aqrgo://auth";
 /// Where it goes back to the desktop app (its own link, so a phone app
 /// installed on the same Mac can't catch it).
 const DESKTOP_RETURN: &str = "aqrgo-desktop://auth";
+/// Holds a desktop sign-in's one-time code until the person confirms it on
+/// [`desktop_confirm`]: `<code>:<hex of the account's email>`.
+const DESKTOP_PENDING: &str = "aqrgo_desktop_pending";
 /// The app cookie's prefix when the desktop app started sign-in.
 const DESKTOP_PREFIX: &str = "desktop.";
 /// Ties Apple's answer to the browser that asked. Apple posts the answer from
@@ -153,6 +156,10 @@ pub fn public_router(state: AuthWeb) -> Router {
         .route("/login/verify", post(verify_code))
         .route("/auth/google", get(google_start))
         .route("/auth/google/callback", get(google_callback))
+        .route(
+            "/auth/google/confirm",
+            get(desktop_confirm_page).post(desktop_confirm),
+        )
         .route("/auth/app/session", post(app_session))
         .route("/auth/apple", get(apple_start))
         .route("/auth/logout", post(logout))
@@ -380,6 +387,59 @@ enum Step {
 struct AppReturnPage {
     link: String,
     failed: bool,
+}
+
+/// Asks the person to confirm a desktop sign-in before the code leaves the
+/// browser. Any program on the computer can open this sign-in and listen on
+/// `aqrgo-desktop://`, so it must not finish with a single tap on Google.
+#[derive(Template)]
+#[template(path = "desktop_confirm.html")]
+struct DesktopConfirmPage {
+    email: String,
+}
+
+fn pending_cookie(config: &WebConfig, code: &str, email: &str) -> Cookie<'static> {
+    Cookie::build((DESKTOP_PENDING, format!("{code}:{}", hex::encode(email))))
+        .path("/auth/google")
+        .http_only(true)
+        .secure(config.secure())
+        // Lax, not Strict: it is set at the end of Google's cross-site
+        // redirect chain and must come along on the redirect to the page.
+        .same_site(SameSite::Lax)
+        .max_age(time::Duration::minutes(2))
+        .build()
+}
+
+/// The code and email in the pending cookie, if it is well formed.
+fn pending(jar: &CookieJar) -> Option<(String, String)> {
+    let (code, email) = jar.get(DESKTOP_PENDING)?.value().split_once(':')?;
+    let email = String::from_utf8(hex::decode(email).ok()?).ok()?;
+    let ok = !code.is_empty() && code.chars().all(|c| c.is_ascii_alphanumeric());
+    ok.then(|| (code.to_string(), email))
+}
+
+fn no_store(mut res: Response) -> Response {
+    res.headers_mut().insert(
+        header::CACHE_CONTROL,
+        axum::http::HeaderValue::from_static("private, no-store"),
+    );
+    res
+}
+
+async fn desktop_confirm_page(jar: CookieJar) -> Response {
+    match pending(&jar) {
+        Some((_, email)) => no_store(render(&DesktopConfirmPage { email })),
+        None => back_to_app(format!("{DESKTOP_RETURN}?error=google")),
+    }
+}
+
+async fn desktop_confirm(jar: CookieJar) -> Response {
+    let link = match pending(&jar) {
+        Some((code, _)) => format!("{DESKTOP_RETURN}?code={code}"),
+        None => format!("{DESKTOP_RETURN}?error=google"),
+    };
+    let jar = jar.remove(Cookie::build(DESKTOP_PENDING).path("/auth/google").build());
+    (jar, back_to_app(link)).into_response()
 }
 
 /// Sends a sign-in back to the app link `link`: the phone app follows a
@@ -735,6 +795,12 @@ async fn google_callback(
             .await
         {
             Ok(user_id) => match s.handoff.issue(user_id, app_return(&app).1.into()).await {
+                // The desktop app's code waits behind a confirmation page.
+                Ok(code) if app_return(&app).0 == DESKTOP_RETURN => (
+                    jar.add(pending_cookie(&s.config, &code, &user.email)),
+                    no_store(Redirect::to("/auth/google/confirm").into_response()),
+                )
+                    .into_response(),
                 Ok(code) => (
                     jar,
                     back_to_app(format!("{}?code={code}", app_return(&app).0)),

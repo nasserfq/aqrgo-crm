@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}تأكيد الدخول إلى التطبيق{% endblock %}
+{% block body_class %}auth-page{% endblock %}
+{% block content %}
+<section class="auth-card">
+  <div class="auth-brand">{% include "logo_mark.html" %}AQRGO</div>
+  <h1>الدخول إلى تطبيق AQRGO على هذا الجهاز</h1>
+  <p class="lede">ستدخل إلى تطبيق AQRGO على هذا الكمبيوتر بحساب <bdi dir="ltr">{{ email }}</bdi>.</p>
+  <p class="error" role="note">إذا لم تبدأ الدخول بـ Google من تطبيق AQRGO قبل لحظات، فأغلق هذه الصفحة ولا تضغط الزر.</p>
+  <form method="post" action="/auth/google/confirm">
+    <button class="btn primary" type="submit">نعم، افتح تطبيق AQRGO</button>
+  </form>
+</section>
+{% endblock %}
