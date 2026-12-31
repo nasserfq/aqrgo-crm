@@ -514,6 +514,19 @@ impl TeamsService {
         self.ensure_personal_office(user).await?;
         let emails = self.emails_of(user).await?;
         let mut tx = self.pool.begin().await?;
+        // Lock the office before the invite, in the same order as an account
+        // deletion does (see `lock_office_tx`), so the two wait for each
+        // other instead of deadlocking. A deleted office ends the invite.
+        let office_alive: Option<i64> = sqlx::query_scalar(
+            "SELECT o.id FROM teams.offices o JOIN teams.invites i ON i.office_id = o.id
+              WHERE i.token_hash = $1 FOR KEY SHARE OF o",
+        )
+        .bind(sha256_hex(token))
+        .fetch_optional(&mut *tx)
+        .await?;
+        if office_alive.is_none() {
+            return Err(JoinError::InvalidInvite);
+        }
         let invite: Option<(i64, i64, String)> = sqlx::query_as(
             "SELECT id, office_id, email FROM teams.invites
               WHERE token_hash = $1 AND accepted_at IS NULL AND expires_at > now()
@@ -537,7 +550,12 @@ impl TeamsService {
         .bind(&user.name)
         .bind(&user.email)
         .execute(&mut *tx)
-        .await?;
+        .await
+        .map_err(|e| match &e {
+            // The office was deleted with its owner's account meanwhile.
+            sqlx::Error::Database(d) if d.is_foreign_key_violation() => JoinError::InvalidInvite,
+            _ => JoinError::Db(e),
+        })?;
         if inserted.rows_affected() == 0 {
             return Err(JoinError::AlreadyMember);
         }
@@ -601,6 +619,26 @@ impl TeamsService {
             .execute(&self.pool)
             .await?;
         Ok(())
+    }
+
+    /// Locks the person's personal office inside the deletion's transaction
+    /// and says whether it has agents. Holding the lock until commit makes an
+    /// invite accepted at the same moment wait, so it can't slip in between
+    /// the check and the delete (and then lose its new member's rows).
+    pub async fn lock_office_tx(
+        conn: &mut sqlx::PgConnection,
+        office: i64,
+    ) -> Result<bool, sqlx::Error> {
+        sqlx::query("SELECT id FROM teams.offices WHERE id = $1 FOR UPDATE")
+            .bind(office)
+            .fetch_optional(&mut *conn)
+            .await?;
+        sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM teams.memberships WHERE office_id = $1 AND role = 'agent')",
+        )
+        .bind(office)
+        .fetch_one(&mut *conn)
+        .await
     }
 
     /// Forgets a person whose account is being deleted: their memberships,
