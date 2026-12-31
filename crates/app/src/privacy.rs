@@ -29,44 +29,75 @@ pub(crate) enum DeleteError {
 pub(crate) async fn erase_account(m: &Modules, user: &CurrentUser) -> Result<(), DeleteError> {
     // An owner's office (its rows and website) goes with their account, so
     // their agents must be removed first.
-    match m.teams.service().has_agents(user.id).await {
-        Ok(false) => {}
-        Ok(true) => return Err(DeleteError::HasAgents),
-        Err(e) => return Err(DeleteError::Failed(e.to_string())),
-    }
-    erase_user(m, user.id).await.map_err(DeleteError::Failed)?;
+    erase(m, user.id, Agents::Refuse).await?;
     tracing::info!(user = user.id, "account deleted");
     Ok(())
+}
+
+/// What to do when the account's office still has agents.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Agents {
+    /// The person asked to delete: they must remove their agents first.
+    Refuse,
+    /// The deletion already happened once (a restored backup): redo it.
+    DeleteAnyway,
 }
 
 /// The deletion itself. With an erasure log configured, the deletion is
 /// written there before the transaction commits, so a restored backup can
 /// never bring back an account whose deletion was confirmed to the person.
 pub(crate) async fn erase_user(m: &Modules, user_id: i64) -> Result<(), String> {
-    let mut tx = m.pool.begin().await.map_err(|e| e.to_string())?;
-    teams::TeamsService::forget_user_tx(&mut tx, user_id)
+    erase(m, user_id, Agents::DeleteAnyway)
+        .await
+        .map_err(|e| match e {
+            DeleteError::HasAgents => "office has agents".to_string(),
+            DeleteError::Failed(e) => e,
+        })
+}
+
+async fn erase(m: &Modules, user_id: i64, agents: Agents) -> Result<(), DeleteError> {
+    let failed = |e: String| DeleteError::Failed(e);
+    let mut tx = m.pool.begin().await.map_err(|e| failed(e.to_string()))?;
+    // Checked under the office's lock, inside this transaction, so an invite
+    // accepted at the same moment can't add an agent after the check.
+    let has_agents = teams::TeamsService::lock_office_tx(&mut tx, user_id)
+        .await
+        .map_err(|e| failed(e.to_string()))?;
+    if has_agents && agents == Agents::Refuse {
+        return Err(DeleteError::HasAgents);
+    }
+    erase_rest(m, user_id, &mut tx).await.map_err(failed)?;
+    tx.commit().await.map_err(|e| failed(e.to_string()))
+}
+
+async fn erase_rest(
+    m: &Modules,
+    user_id: i64,
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+) -> Result<(), String> {
+    teams::TeamsService::forget_user_tx(tx, user_id)
         .await
         .map_err(|e| e.to_string())?;
-    push::PushService::forget_owner_tx(&mut tx, user_id)
+    push::PushService::forget_owner_tx(tx, user_id)
         .await
         .map_err(|e| e.to_string())?;
-    sites::SitesService::forget_owner_tx(&mut tx, user_id)
+    sites::SitesService::forget_owner_tx(tx, user_id)
         .await
         .map_err(|e| e.to_string())?;
-    telegram::forget_owner_tx(&mut tx, user_id)
+    telegram::forget_owner_tx(tx, user_id)
         .await
         .map_err(|e| e.to_string())?;
-    listings::ListingsService::forget_owner_tx(&mut tx, user_id)
+    listings::ListingsService::forget_owner_tx(tx, user_id)
         .await
         .map_err(|e| e.to_string())?;
-    let created_at = auth::AuthService::delete_user_tx(&mut tx, user_id)
+    let created_at = auth::AuthService::delete_user_tx(tx, user_id)
         .await
         .map_err(|e| e.to_string())?;
     if let (Some(path), Some(created_at)) = (&m.erasure_log, created_at) {
         crate::erasure_log::append(path, user_id, created_at)
             .map_err(|e| format!("erasure log: {e}"))?;
     }
-    tx.commit().await.map_err(|e| e.to_string())
+    Ok(())
 }
 
 const HAS_AGENTS: &str = "في مكتبك وسطاء. أزلهم أولاً من صفحة الفريق في الموقع ثم احذف الحساب.";

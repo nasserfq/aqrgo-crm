@@ -408,3 +408,45 @@ async fn re_inviting_or_cancelling_does_not_get_past_the_daily_send_limit() {
     let sent = outbox.0.lock().unwrap().len();
     assert_eq!(sent, usize::try_from(teams::MAX_INVITES_PER_DAY).unwrap());
 }
+
+#[tokio::test]
+async fn an_invite_accepted_during_an_account_deletion_waits_for_it() {
+    let (teams, outbox, pool) = setup().await;
+    let owner = teams.place(person(1, "أ")).await.unwrap();
+    teams.place(person(2, "ب")).await.unwrap();
+    teams.invite(&owner, "u2@x.sa").await.unwrap();
+    let token = outbox.last_token();
+
+    // The owner's deletion checks for agents under the office's lock...
+    let mut tx = pool.begin().await.unwrap();
+    assert!(!TeamsService::lock_office_tx(&mut tx, 1).await.unwrap());
+
+    // ...so the invite accepted at that moment has to wait for it.
+    let joining = {
+        let teams = teams.clone();
+        tokio::spawn(async move { teams.accept(&person(2, "ب"), &token).await })
+    };
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    assert!(!joining.is_finished(), "accept waits for the deletion");
+
+    TeamsService::forget_user_tx(&mut tx, 1).await.unwrap();
+    tx.commit().await.unwrap();
+
+    // The office is gone, so the invite no longer works, and the would-be
+    // agent stays safely in their own office.
+    let joined = joining.await.unwrap();
+    assert!(
+        matches!(joined, Err(JoinError::InvalidInvite)),
+        "{joined:?}"
+    );
+    assert_eq!(teams.place(person(2, "ب")).await.unwrap().office, 2);
+}
+
+#[tokio::test]
+async fn an_agent_who_joined_first_is_seen_by_the_deletion_check() {
+    let (teams, outbox, pool) = setup().await;
+    let owner = teams.place(person(1, "أ")).await.unwrap();
+    join(&teams, &outbox, &owner, 2).await;
+    let mut tx = pool.begin().await.unwrap();
+    assert!(TeamsService::lock_office_tx(&mut tx, 1).await.unwrap());
+}
