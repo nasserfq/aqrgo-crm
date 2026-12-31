@@ -80,6 +80,19 @@ async fn call(
     (status, cookie, location, body)
 }
 
+/// Like [`call`], with the response headers.
+async fn call_full(
+    app: &Router,
+    req: Request<Body>,
+) -> (StatusCode, axum::http::HeaderMap, (), String) {
+    let res = app.clone().oneshot(req).await.unwrap();
+    let status = res.status();
+    let headers = res.headers().clone();
+    let body =
+        String::from_utf8(res.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap();
+    (status, headers, (), body)
+}
+
 fn form(uri: &str, body: &str, cookie: Option<&str>) -> Request<Body> {
     let mut b =
         Request::post(uri).header(header::CONTENT_TYPE, "application/x-www-form-urlencoded");
@@ -1236,4 +1249,61 @@ async fn broken_requests_get_arabic_answers_everywhere() {
     .await;
     assert!(status.is_client_error());
     assert!(body.starts_with('{'), "API answers JSON: {body}");
+}
+
+#[tokio::test]
+async fn each_offer_has_its_own_page_and_only_complete_ones_reach_search_engines() {
+    let (app, inbox) = app().await;
+    let me = agent_with_a_site(&app, &inbox).await;
+    // Row 1 (from the helper) has no area, so it stays out of search engines.
+    let full = format!(
+        "offer_type={}&location={}&area={}&price={}&rooms=4&seller={}&status=available",
+        enc("أرض للبيع"),
+        enc("حي الياسمين"),
+        enc("625 م²"),
+        enc("2,450,000 ريال"),
+        enc("أبو خالد 0500000009"),
+    );
+    call(&app, form("/listings/new", &full, Some(&me))).await;
+
+    let (status, _, _, home) = call(&app, on_host("alnukhba.localhost", "/")).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        home.contains(r#"href="/listing/2""#),
+        "cards link to their pages"
+    );
+    assert!(home.contains(r#"<link rel="canonical" href="http://alnukhba.localhost/">"#));
+    assert!(home.contains("application/ld+json") && home.contains("ItemList"));
+    assert!(home.contains("عقارات متاحة (2)"), "live count in the title");
+
+    let (status, headers, _, page) =
+        call_full(&app, on_host("alnukhba.localhost", "/listing/2")).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(page.contains("<title>أرض للبيع في حي الياسمين، 625 م² | مكتب النخبة العقاري</title>"));
+    assert!(page.contains(r#"content="index, follow""#));
+    assert!(page.contains("RealEstateListing") && page.contains("BreadcrumbList"));
+    assert!(page.contains("2,450,000 ريال") && page.contains("1200012345"));
+    assert!(!page.contains("0500000009"), "seller never shown");
+    assert!(headers.get("x-robots-tag").is_none());
+
+    let (status, headers, _, thin) =
+        call_full(&app, on_host("alnukhba.localhost", "/listing/1")).await;
+    assert_eq!(status, StatusCode::OK, "people can still open it");
+    assert!(thin.contains(r#"content="noindex, follow""#));
+    assert_eq!(headers.get("x-robots-tag").unwrap(), "noindex, follow");
+    for private in ["0500000001", "0500000002", "مستعجل"] {
+        assert!(!thin.contains(private), "leaked {private}");
+    }
+
+    let (_, _, _, sitemap) = call(&app, on_host("alnukhba.localhost", "/sitemap.xml")).await;
+    assert!(sitemap.contains("<loc>http://alnukhba.localhost/listing/2</loc>"));
+    assert!(!sitemap.contains("/listing/1<"), "thin page left out");
+    let (_, _, _, robots) = call(&app, on_host("alnukhba.localhost", "/robots.txt")).await;
+    assert!(robots.contains("Allow: /") && !robots.contains("Disallow"));
+    assert!(robots.contains("Sitemap: http://alnukhba.localhost/sitemap.xml"));
+
+    for path in ["/listing/99", "/listing/0", "/listing/abc"] {
+        let (status, _, _, _) = call(&app, on_host("alnukhba.localhost", path)).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{path}");
+    }
 }

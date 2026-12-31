@@ -1,3 +1,4 @@
+use chrono::{DateTime, NaiveDate, TimeDelta, Utc};
 use serde::{Deserialize, Serialize};
 
 /// The brand lavender, used until the owner picks their own colour.
@@ -102,6 +103,9 @@ fn international(raw: &str) -> Option<String> {
 /// plot number, income or private notes.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct PublicListing {
+    /// The office's own running number (م), which is also the page address
+    /// `/listing/<ref_no>`. 0 on the made-up sample site (no page).
+    pub ref_no: i32,
     pub offer_type: String,
     pub location: String,
     pub area: String,
@@ -110,11 +114,17 @@ pub struct PublicListing {
     pub bathrooms: String,
     pub floors: String,
     pub frontages: String,
+    /// The day the office added the offer.
+    pub listed_on: NaiveDate,
+    /// When the row was last saved, in microseconds since 1970.
+    #[serde(skip)]
+    pub saved_at_micros: i64,
 }
 
 impl From<listings::Listing> for PublicListing {
     fn from(l: listings::Listing) -> Self {
         Self {
+            ref_no: l.ref_no,
             offer_type: l.offer_type,
             location: l.location,
             area: l.area,
@@ -123,7 +133,91 @@ impl From<listings::Listing> for PublicListing {
             bathrooms: l.bathrooms,
             floors: l.floors,
             frontages: l.frontages,
+            listed_on: l.listed_on,
+            saved_at_micros: l.version,
         }
+    }
+}
+
+/// A listing page older than this (since its last save) drops out of search
+/// engines until someone touches it again: an offer nobody updated in two
+/// months is likely sold or stale.
+pub const FRESH_DAYS: i64 = 60;
+
+/// Whether search engines may index a page and list it in the sitemap.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Indexing {
+    /// `index, follow` and in the sitemap.
+    Index,
+    /// `noindex, follow`, out of the sitemap, still open to people.
+    NoIndex,
+}
+
+impl PublicListing {
+    /// The quality gate for a listing page. A page is indexed only when it
+    /// carries real facts a buyer can compare (offer type, district, area and
+    /// price), the office shows its Fal licence (REGA rules for property ads),
+    /// and the row was saved in the last [`FRESH_DAYS`]. Free text adds
+    /// nothing here: a page of prose with no price stays out.
+    pub fn indexing(&self, site: &Site, now: DateTime<Utc>) -> Indexing {
+        let facts = [&self.offer_type, &self.location, &self.area, &self.price]
+            .iter()
+            .all(|f| !f.trim().is_empty());
+        let fresh = self
+            .saved_at()
+            .is_some_and(|saved| now.signed_duration_since(saved) <= TimeDelta::days(FRESH_DAYS));
+        if self.ref_no > 0 && facts && fresh && !site.license_no.trim().is_empty() {
+            Indexing::Index
+        } else {
+            Indexing::NoIndex
+        }
+    }
+
+    /// When the row was last saved.
+    pub fn saved_at(&self) -> Option<DateTime<Utc>> {
+        DateTime::from_timestamp_micros(self.saved_at_micros)
+    }
+
+    /// The page's own address on the site, e.g. `/listing/12`.
+    pub fn path(&self) -> String {
+        format!("/listing/{}", self.ref_no)
+    }
+
+    /// The page title and heading, built only from the listing's own facts,
+    /// e.g. "فيلا للبيع في حي النرجس، 360 م²".
+    pub fn title(&self) -> String {
+        let offer = self.offer_type.trim();
+        let place = self.location.trim();
+        let mut t = match (offer.is_empty(), place.is_empty()) {
+            (false, false) => format!("{offer} في {place}"),
+            (false, true) => offer.to_string(),
+            (true, false) => format!("عقار في {place}"),
+            (true, true) => "عرض عقاري".to_string(),
+        };
+        if !self.area.trim().is_empty() {
+            t.push_str("، ");
+            t.push_str(self.area.trim());
+        }
+        t
+    }
+
+    /// One plain sentence of the facts, for the meta description.
+    pub fn summary(&self, company: &str) -> String {
+        let mut parts = vec![self.title()];
+        if !self.price.trim().is_empty() {
+            parts.push(format!("السعر {}", self.price.trim()));
+        }
+        for (label, v) in [
+            ("غرف", &self.rooms),
+            ("دورات مياه", &self.bathrooms),
+            ("أدوار", &self.floors),
+        ] {
+            if !v.trim().is_empty() {
+                parts.push(format!("{label} {}", v.trim()));
+            }
+        }
+        parts.push(format!("لدى {company}"));
+        parts.join("، ")
     }
 }
 
