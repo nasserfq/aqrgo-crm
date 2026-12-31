@@ -8,13 +8,13 @@
     reason = "test-only helper crate (dev-dependency): a failed database setup should abort the test loudly"
 )]
 
-use rand::Rng;
+use rand::RngExt;
 use sqlx::{postgres::PgPoolOptions, Connection, PgConnection, PgPool};
 
 pub async fn fresh_pool() -> PgPool {
     let admin_url = std::env::var("TEST_DATABASE_URL")
         .unwrap_or_else(|_| "postgres://postgres@localhost:5433/postgres".into());
-    let name = format!("t_{:016x}", rand::thread_rng().gen::<u64>());
+    let name = format!("t_{:016x}", rand::rng().random::<u64>());
     let mut admin = PgConnection::connect(&admin_url)
         .await
         .expect("connect to TEST_DATABASE_URL");

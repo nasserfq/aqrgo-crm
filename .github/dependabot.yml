@@ -34,6 +34,15 @@ updates:
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
+      # Expo SDK 58 pins these to exact versions (bundledNativeModules.json);
+      # a React Native minor is a breaking native change. Upgrade them with
+      # `npx expo install --fix` (or an SDK upgrade), never one by one.
+      - dependency-name: react
+      - dependency-name: react-dom
+      - dependency-name: react-native
+      - dependency-name: react-native-*
+      - dependency-name: react-test-renderer
+      - dependency-name: "@types/react"
     groups:
       mobile:
         update-types: [minor, patch]

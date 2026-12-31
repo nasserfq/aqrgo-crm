@@ -11,7 +11,7 @@
 //! Codes live two minutes in `auth.app_handoffs` (hashed), so a server restart
 //! between Google and the app's redeem doesn't break the sign-in.
 
-use rand::{distributions::Alphanumeric, Rng};
+use rand::{distr::Alphanumeric, RngExt};
 use sha2::{Digest, Sha256};
 use sqlx::PgPool;
 use subtle::ConstantTimeEq;
@@ -40,7 +40,7 @@ impl AppHandoff {
     /// Stores a signed-in user id for the app and returns the one-time code.
     /// No session token is stored in the table; the session is minted on redeem.
     pub async fn issue(&self, user_id: i64, challenge: String) -> Result<String, sqlx::Error> {
-        let code: String = rand::thread_rng()
+        let code: String = rand::rng()
             .sample_iter(&Alphanumeric)
             .take(40)
             .map(char::from)
