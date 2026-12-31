@@ -34,11 +34,11 @@ jobs:
           --health-cmd "pg_isready -U postgres"
           --health-interval 5s --health-timeout 3s --health-retries 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: cargo build -p app --release --locked
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - name: Install k6
@@ -77,7 +77,7 @@ jobs:
           { echo '```'; sed -n '/THRESHOLDS/,$p' k6.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY" || true
           echo "server errors logged: $(grep -ciE 'error|panic' server.log || true)" >> "$GITHUB_STEP_SUMMARY"
       - if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: loadtest
           path: |
