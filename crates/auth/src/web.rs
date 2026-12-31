@@ -12,7 +12,7 @@ use axum::{
 };
 use axum_extra::extract::cookie::{Cookie, CookieJar, SameSite};
 use common::{rate_limit::RateLimiter, ui::Nav, CurrentUser};
-use rand::{distributions::Alphanumeric, Rng};
+use rand::{distr::Alphanumeric, RngExt};
 use serde::Deserialize;
 
 use crate::{
@@ -658,7 +658,7 @@ async fn google_start(
             None => Redirect::to("/login").into_response(),
         };
     };
-    let state: String = rand::thread_rng()
+    let state: String = rand::rng()
         .sample_iter(&Alphanumeric)
         .take(32)
         .map(char::from)
@@ -883,7 +883,7 @@ async fn apple_start(State(s): State<AuthWeb>, jar: CookieJar) -> Response {
     let Some(client_id) = s.apple_web.as_ref().map(|v| v.audience().to_string()) else {
         return Redirect::to("/login").into_response();
     };
-    let state: String = rand::thread_rng()
+    let state: String = rand::rng()
         .sample_iter(&Alphanumeric)
         .take(32)
         .map(char::from)

@@ -19,7 +19,7 @@ use axum::{
     Json, Router,
 };
 use chrono::NaiveDate;
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use http_body_util::BodyExt;
 use listings::{Filter, ListingInput, ListingsService};
 use serde_json::{json, Value};

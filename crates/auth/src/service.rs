@@ -3,7 +3,7 @@ use chrono::{DateTime, Utc};
 use std::sync::Arc;
 
 use common::CurrentUser;
-use rand::{distributions::Alphanumeric, Rng};
+use rand::{distr::Alphanumeric, RngExt};
 use sha2::{Digest, Sha256};
 use sqlx::PgPool;
 use subtle::ConstantTimeEq;
@@ -196,7 +196,7 @@ fn sha256_hex(s: &str) -> String {
 }
 
 fn random_token() -> String {
-    rand::thread_rng()
+    rand::rng()
         .sample_iter(&Alphanumeric)
         .take(40)
         .map(char::from)
@@ -207,9 +207,9 @@ fn random_token() -> String {
 const LINK_ALPHABET: &[u8] = b"ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 
 fn link_code() -> String {
-    let mut rng = rand::thread_rng();
+    let mut rng = rand::rng();
     (0..8)
-        .map(|_| LINK_ALPHABET[rng.gen_range(0..LINK_ALPHABET.len())] as char)
+        .map(|_| LINK_ALPHABET[rng.random_range(0..LINK_ALPHABET.len())] as char)
         .collect()
 }
 
@@ -323,7 +323,7 @@ impl AuthService {
         if recent >= MAX_CODES_PER_HOUR {
             return Err(AuthError::TooManyRequests);
         }
-        let code = format!("{:06}", rand::thread_rng().gen_range(0..1_000_000));
+        let code = format!("{:06}", rand::rng().random_range(0..1_000_000));
         let mut tx = self.pool.begin().await?;
         // Only the newest code is valid.
         sqlx::query(
