@@ -16,9 +16,13 @@ use axum::{
 use common::{ui::Nav, CurrentUser};
 use serde::Deserialize;
 
+use chrono::{DateTime, Utc};
+use serde_json::{json, Value};
+
 use crate::{
     model::{slug_in_host, MAX_LOGO_BYTES},
-    Logo, PublicListing, PublicSite, Site, SiteInput, SitesError, SitesService, DEFAULT_ACCENT,
+    Indexing, Logo, PublicListing, PublicSite, Site, SiteInput, SitesError, SitesService,
+    DEFAULT_ACCENT,
 };
 
 #[derive(Clone, Debug)]
@@ -124,8 +128,17 @@ pub async fn subdomain(State(s): State<SitesWeb>, req: Request, next: Next) -> R
         }
         return not_found();
     };
-    match req.uri().path() {
+    let path = req.uri().path().to_string();
+    if let Some(n) = path.strip_prefix("/listing/") {
+        return match n.parse::<i32>() {
+            Ok(ref_no) if ref_no > 0 => render_listing(&s, &slug, ref_no).await,
+            _ => not_found(),
+        };
+    }
+    match path.as_str() {
         "/" => render_site(&s, &slug).await,
+        "/robots.txt" => site_robots(&s, &slug).await,
+        "/sitemap.xml" => site_sitemap(&s, &slug).await,
         "/logo" => serve_logo(&s, &slug).await,
         // Browsers ask every site for its icon. Without a logo there is no
         // icon; a 404 would log an error in each visitor's console.
@@ -146,6 +159,10 @@ struct SitePage {
     listings: Vec<PublicListing>,
     /// On the made-up sample site: where its "start free" link goes.
     sample: Option<&'static str>,
+    /// The site's own address without a trailing slash ("" on the sample).
+    base_url: String,
+    /// Structured data for search engines and AI assistants ("" on the sample).
+    json_ld: String,
 }
 
 impl SitePage {
@@ -154,30 +171,72 @@ impl SitePage {
     }
 
     fn wa_listing_url(&self, base_wa: &str, p: &PublicListing) -> String {
-        let mut parts = Vec::new();
-        if !p.offer_type.is_empty() {
-            parts.push(p.offer_type.as_str());
-        }
-        if !p.location.is_empty() {
-            parts.push(p.location.as_str());
-        }
-        if !p.price.is_empty() {
-            parts.push(p.price.as_str());
-        }
-        if parts.is_empty() {
-            return base_wa.to_string();
-        }
-        let msg = format!("السلام عليكم، أستفسر عن العرض: {}", parts.join(" - "));
-        let encoded: String = msg
-            .bytes()
-            .map(|b| match b {
-                b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
-                    (b as char).to_string()
-                }
-                _ => format!("%{b:02X}"),
-            })
-            .collect();
-        format!("{base_wa}?text={encoded}")
+        wa_listing_url(base_wa, p)
+    }
+}
+
+/// A WhatsApp link that opens with a question about listing `p`.
+fn wa_listing_url(base_wa: &str, p: &PublicListing) -> String {
+    let mut parts = Vec::new();
+    if !p.offer_type.is_empty() {
+        parts.push(p.offer_type.as_str());
+    }
+    if !p.location.is_empty() {
+        parts.push(p.location.as_str());
+    }
+    if !p.price.is_empty() {
+        parts.push(p.price.as_str());
+    }
+    if parts.is_empty() {
+        return base_wa.to_string();
+    }
+    let msg = format!("السلام عليكم، أستفسر عن العرض: {}", parts.join(" - "));
+    let encoded: String = msg
+        .bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                (b as char).to_string()
+            }
+            _ => format!("%{b:02X}"),
+        })
+        .collect();
+    format!("{base_wa}?text={encoded}")
+}
+
+#[derive(Template)]
+#[template(path = "listing.html")]
+struct ListingPage {
+    site: Site,
+    listing: PublicListing,
+    /// Other offers of the same office whose pages search engines may index.
+    others: Vec<PublicListing>,
+    base_url: String,
+    json_ld: String,
+    indexing: Indexing,
+}
+
+impl ListingPage {
+    fn initials(&self) -> String {
+        self.site.company_name.chars().take(1).collect()
+    }
+
+    fn indexed(&self) -> bool {
+        self.indexing == Indexing::Index
+    }
+
+    fn wa_url(&self, base_wa: &str) -> String {
+        wa_listing_url(base_wa, &self.listing)
+    }
+
+    fn listed_label(&self) -> String {
+        common::dates::full_ar_display(self.listing.listed_on)
+    }
+
+    /// The day of the last save, when it differs from the day it was added.
+    fn saved_label(&self) -> Option<String> {
+        // Riyadh is UTC+3 all year.
+        let saved = (self.listing.saved_at()? + chrono::TimeDelta::hours(3)).date_naive();
+        (saved != self.listing.listed_on).then(|| common::dates::full_ar_display(saved))
     }
 }
 
@@ -205,6 +264,9 @@ async fn sample_site() -> Response {
     };
     let listing =
         |offer_type: &str, location: &str, area: &str, price: &str, rooms: &str| PublicListing {
+            ref_no: 0,
+            listed_on: common::dates::today_riyadh(),
+            saved_at_micros: 0,
             offer_type: offer_type.to_string(),
             location: location.to_string(),
             area: area.to_string(),
@@ -230,6 +292,8 @@ async fn sample_site() -> Response {
         site,
         listings,
         sample: Some("/login"),
+        base_url: String::new(),
+        json_ld: String::new(),
     })
 }
 
@@ -244,14 +308,226 @@ async fn to_site_address(State(s): State<SitesWeb>, Path(slug): Path<String>) ->
 
 async fn render_site(s: &SitesWeb, slug: &str) -> Response {
     match s.service.public(slug).await {
-        Ok(Some(PublicSite { site, listings })) => html(&SitePage {
-            site,
-            listings,
-            sample: None,
-        }),
+        Ok(Some(PublicSite { site, listings })) => {
+            let base_url = s.site_url(&site.slug);
+            let json_ld = script_json(&site_json_ld(&site, &listings, &base_url, Utc::now()));
+            html(&SitePage {
+                site,
+                listings,
+                sample: None,
+                base_url,
+                json_ld,
+            })
+        }
         Ok(None) => not_found(),
         Err(e) => server_error(e),
     }
+}
+
+/// `/listing/<ref_no>`: one offer on its own page, rendered on the server.
+/// Every page is open to people; only those that pass the quality gate
+/// ([`PublicListing::indexing`]) are open to search engines.
+async fn render_listing(s: &SitesWeb, slug: &str, ref_no: i32) -> Response {
+    let Some(PublicSite { site, listings }) = (match s.service.public(slug).await {
+        Ok(found) => found,
+        Err(e) => return server_error(e),
+    }) else {
+        return not_found();
+    };
+    let now = Utc::now();
+    let Some(listing) = listings.iter().find(|l| l.ref_no == ref_no).cloned() else {
+        return not_found();
+    };
+    let indexing = listing.indexing(&site, now);
+    let others: Vec<PublicListing> = listings
+        .into_iter()
+        .filter(|l| l.ref_no != ref_no && l.indexing(&site, now) == Indexing::Index)
+        .take(6)
+        .collect();
+    let base_url = s.site_url(&site.slug);
+    let json_ld = script_json(&listing_json_ld(&site, &listing, &base_url));
+    let mut res = html(&ListingPage {
+        site,
+        listing,
+        others,
+        base_url,
+        json_ld,
+        indexing,
+    });
+    if indexing == Indexing::NoIndex {
+        res.headers_mut().insert(
+            header::HeaderName::from_static("x-robots-tag"),
+            HeaderValue::from_static("noindex, follow"),
+        );
+    }
+    res
+}
+
+/// Agents' sites let every crawler in, search and AI alike. Pages that fail
+/// the quality gate stay crawlable on purpose: a crawler has to fetch a page
+/// to read its `noindex`.
+async fn site_robots(s: &SitesWeb, slug: &str) -> Response {
+    match s.service.public(slug).await {
+        Ok(Some(PublicSite { site, .. })) => {
+            let body = format!(
+                "User-agent: *\nAllow: /\n\nSitemap: {}/sitemap.xml\n",
+                s.site_url(&site.slug)
+            );
+            text_response("text/plain; charset=utf-8", body)
+        }
+        Ok(None) => not_found(),
+        Err(e) => server_error(e),
+    }
+}
+
+/// The home page and every listing page that passes the quality gate.
+async fn site_sitemap(s: &SitesWeb, slug: &str) -> Response {
+    match s.service.public(slug).await {
+        Ok(Some(PublicSite { site, listings })) => {
+            let base = s.site_url(&site.slug);
+            text_response(
+                "application/xml; charset=utf-8",
+                sitemap_xml(&site, &listings, &base, Utc::now()),
+            )
+        }
+        Ok(None) => not_found(),
+        Err(e) => server_error(e),
+    }
+}
+
+fn text_response(content_type: &'static str, body: String) -> Response {
+    (
+        [
+            (header::CONTENT_TYPE, content_type),
+            (header::CACHE_CONTROL, "public, max-age=3600"),
+        ],
+        body,
+    )
+        .into_response()
+}
+
+fn xml_escape(s: &str) -> String {
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&apos;")
+}
+
+fn sitemap_xml(site: &Site, listings: &[PublicListing], base: &str, now: DateTime<Utc>) -> String {
+    let mut out = String::from(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n",
+    );
+    out.push_str(&format!("  <url><loc>{}/</loc></url>\n", xml_escape(base)));
+    for l in listings
+        .iter()
+        .filter(|l| l.indexing(site, now) == Indexing::Index)
+    {
+        let lastmod = l
+            .saved_at()
+            .map(|d| format!("<lastmod>{}</lastmod>", d.format("%Y-%m-%d")))
+            .unwrap_or_default();
+        out.push_str(&format!(
+            "  <url><loc>{}{}</loc>{lastmod}</url>\n",
+            xml_escape(base),
+            l.path()
+        ));
+    }
+    out.push_str("</urlset>\n");
+    out
+}
+
+/// JSON that is safe inside `<script>`: no `</script>` can end it early.
+fn script_json(v: &Value) -> String {
+    v.to_string()
+        .replace('<', "\\u003c")
+        .replace('>', "\\u003e")
+        .replace('&', "\\u0026")
+}
+
+fn agent_json(site: &Site, base: &str) -> Value {
+    let mut org = json!({
+        "@type": "RealEstateAgent",
+        "@id": format!("{base}/#agent"),
+        "name": site.company_name,
+        "url": format!("{base}/"),
+    });
+    if !site.address.is_empty() {
+        org["address"] = json!(site.address);
+    }
+    if let Some(tel) = site.phone_link() {
+        org["telephone"] = json!(tel.trim_start_matches("tel:"));
+    }
+    if site.has_logo {
+        org["logo"] = json!(format!("{base}/logo"));
+    }
+    if !site.license_no.is_empty() {
+        org["identifier"] = json!({
+            "@type": "PropertyValue",
+            "name": "رخصة فال",
+            "value": site.license_no,
+        });
+    }
+    org
+}
+
+/// The office and an `ItemList` of the listing pages that pass the gate,
+/// built from the same rows as the cards on the page.
+fn site_json_ld(site: &Site, listings: &[PublicListing], base: &str, now: DateTime<Utc>) -> Value {
+    let items: Vec<Value> = listings
+        .iter()
+        .filter(|l| l.indexing(site, now) == Indexing::Index)
+        .enumerate()
+        .map(|(i, l)| {
+            json!({
+                "@type": "ListItem",
+                "position": i + 1,
+                "url": format!("{base}{}", l.path()),
+                "name": l.title(),
+            })
+        })
+        .collect();
+    let mut graph = vec![agent_json(site, base)];
+    if !items.is_empty() {
+        graph.push(json!({
+            "@type": "ItemList",
+            "name": format!("العقارات المتاحة لدى {}", site.company_name),
+            "numberOfItems": items.len(),
+            "itemListElement": items,
+        }));
+    }
+    json!({ "@context": "https://schema.org", "@graph": graph })
+}
+
+fn listing_json_ld(site: &Site, l: &PublicListing, base: &str) -> Value {
+    let url = format!("{base}{}", l.path());
+    let mut listing = json!({
+        "@type": "RealEstateListing",
+        "@id": url,
+        "url": url,
+        "name": l.title(),
+        "description": l.summary(&site.company_name),
+        "datePosted": l.listed_on.format("%Y-%m-%d").to_string(),
+        "provider": { "@id": format!("{base}/#agent") },
+    });
+    if let Some(saved) = l.saved_at() {
+        listing["dateModified"] = json!(saved.format("%Y-%m-%d").to_string());
+    }
+    json!({
+        "@context": "https://schema.org",
+        "@graph": [
+            agent_json(site, base),
+            listing,
+            {
+                "@type": "BreadcrumbList",
+                "itemListElement": [
+                    { "@type": "ListItem", "position": 1, "name": site.company_name, "item": format!("{base}/") },
+                    { "@type": "ListItem", "position": 2, "name": "العقارات المتاحة", "item": format!("{base}/#properties") },
+                    { "@type": "ListItem", "position": 3, "name": l.title(), "item": url },
+                ],
+            },
+        ],
+    })
 }
 
 async fn serve_logo(s: &SitesWeb, slug: &str) -> Response {

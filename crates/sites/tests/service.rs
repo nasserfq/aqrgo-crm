@@ -370,3 +370,59 @@ async fn a_novel_pasted_into_the_site_form_is_cut_before_it_reaches_the_public_p
     assert!(site.tagline.chars().count() <= sites::site_field_max("tagline"));
     assert!(site.about.starts_with("نص طويل"));
 }
+
+/// The article Nasser shared (2026-12-31, programmatic SEO): a page earns
+/// indexing with real facts a buyer can compare, never with prose.
+#[tokio::test]
+async fn only_complete_fresh_licensed_listings_pass_the_search_gate() {
+    use sites::{Indexing, FRESH_DAYS};
+    let (svc, listings) = services().await;
+    let me = common::CurrentUser::solo(1, "u@x.sa", "u");
+    let complete = ListingInput {
+        area: "360 م²".into(),
+        ..villa("حي النرجس", Status::Available)
+    };
+    listings
+        .create(&me, complete.clone(), Source::Web)
+        .await
+        .unwrap();
+    listings
+        .create(
+            &me,
+            ListingInput {
+                price: String::new(),
+                details: "فيلا فاخرة جداً بتشطيب ممتاز وموقع رائع قريب من كل الخدمات".into(),
+                ..complete.clone()
+            },
+            Source::Web,
+        )
+        .await
+        .unwrap();
+    svc.save(1, office("alnukhba")).await.unwrap();
+
+    let site = svc.public("alnukhba").await.unwrap().unwrap();
+    let now = chrono::Utc::now();
+    let full = site.listings.iter().find(|l| !l.price.is_empty()).unwrap();
+    let no_price = site.listings.iter().find(|l| l.price.is_empty()).unwrap();
+    assert_eq!(full.indexing(&site.site, now), Indexing::Index);
+    assert_eq!(full.title(), "فيلا للبيع في حي النرجس، 360 م²");
+    assert_eq!(full.path(), format!("/listing/{}", full.ref_no));
+    assert_eq!(
+        no_price.indexing(&site.site, now),
+        Indexing::NoIndex,
+        "no price, however long the description"
+    );
+
+    let later = now + chrono::TimeDelta::days(FRESH_DAYS + 1);
+    assert_eq!(full.indexing(&site.site, later), Indexing::NoIndex, "stale");
+
+    let unlicensed = sites::Site {
+        license_no: String::new(),
+        ..site.site.clone()
+    };
+    assert_eq!(
+        full.indexing(&unlicensed, now),
+        Indexing::NoIndex,
+        "no Fal licence on the site"
+    );
+}

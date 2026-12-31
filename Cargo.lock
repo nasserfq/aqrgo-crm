@@ -3991,6 +3991,7 @@ dependencies = [
  "common",
  "listings",
  "serde",
+ "serde_json",
  "sqlx",
  "testkit",
  "thiserror",

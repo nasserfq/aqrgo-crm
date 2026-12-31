@@ -10,8 +10,8 @@ mod service;
 pub mod web;
 
 pub use model::{
-    site_field_max, Logo, PublicListing, PublicSite, Site, SiteInput, DEFAULT_ACCENT,
-    SITE_FIELD_MAX,
+    site_field_max, Indexing, Logo, PublicListing, PublicSite, Site, SiteInput, DEFAULT_ACCENT,
+    FRESH_DAYS, SITE_FIELD_MAX,
 };
 pub use service::{SitesError, SitesService};
 

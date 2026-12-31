@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ listing.title() }} | {{ site.company_name }}</title>
+<meta name="description" content="{{ listing.summary(site.company_name) }}">
+<meta name="robots" content="{% if self.indexed() %}index, follow{% else %}noindex, follow{% endif %}">
+<link rel="canonical" href="{{ base_url }}{{ listing.path() }}">
+<meta property="og:title" content="{{ listing.title() }}">
+<meta property="og:type" content="website">
+<meta property="og:url" content="{{ base_url }}{{ listing.path() }}">
+{% if site.has_logo %}<link rel="icon" href="/logo">{% endif %}
+<script type="application/ld+json">{{ json_ld|safe }}</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Alexandria:wght@500;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600&display=swap" rel="stylesheet">
+{% include "site_style.html" %}
+</head>
+<body>
+{% let wa = site.whatsapp_link() %}
+{% let tel = site.phone_link() %}
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="/">
+      {% if site.has_logo %}<img src="/logo" alt="">{% else %}<span class="initial">{{ self.initials() }}</span>{% endif %}
+      {{ site.company_name }}
+    </a>
+    <nav><a href="/#properties">كل العقارات</a><a href="/#contact">تواصل معنا</a></nav>
+    {% if let Some(link) = tel %}<a class="btn primary" href="{{ link }}">اتصل الآن</a>{% endif %}
+  </div>
+</header>
+
+<main class="detail">
+  <div class="wrap">
+    <ol class="crumbs">
+      <li><a href="/">{{ site.company_name }}</a></li>
+      <li><a href="/#properties">العقارات المتاحة</a></li>
+      <li aria-current="page">{{ listing.title() }}</li>
+    </ol>
+    {% if !listing.offer_type.is_empty() %}<span class="type prop-type">{{ listing.offer_type }}</span>{% endif %}
+    <h1>{{ listing.title() }}</h1>
+    {% if !listing.price.is_empty() %}<p class="price">{{ listing.price }}</p>{% endif %}
+    <dl class="facts">
+      {% if !listing.offer_type.is_empty() %}<div><dt>نوع العرض</dt><dd>{{ listing.offer_type }}</dd></div>{% endif %}
+      {% if !listing.location.is_empty() %}<div><dt>الموقع</dt><dd>{{ listing.location }}</dd></div>{% endif %}
+      {% if !listing.area.is_empty() %}<div><dt>المساحة</dt><dd>{{ listing.area }}</dd></div>{% endif %}
+      {% if !listing.rooms.is_empty() %}<div><dt>الغرف</dt><dd>{{ listing.rooms }}</dd></div>{% endif %}
+      {% if !listing.bathrooms.is_empty() %}<div><dt>دورات المياه</dt><dd>{{ listing.bathrooms }}</dd></div>{% endif %}
+      {% if !listing.floors.is_empty() %}<div><dt>الأدوار</dt><dd>{{ listing.floors }}</dd></div>{% endif %}
+      {% if !listing.frontages.is_empty() %}<div><dt>الواجهات والشوارع</dt><dd>{{ listing.frontages }}</dd></div>{% endif %}
+    </dl>
+    <p class="when">أُضيف {{ self.listed_label() }}{% if let Some(d) = self.saved_label() %} · آخر تحديث {{ d }}{% endif %}</p>
+    <div class="actions" style="display:flex;flex-wrap:wrap;gap:12px">
+      {% if let Some(link) = wa %}<a class="btn wa" href="{{ self.wa_url(link) }}" target="_blank" rel="noopener">{% include "wa_icon.html" %}اسأل عن هذا العرض</a>{% endif %}
+      {% if let Some(link) = tel %}<a class="btn" href="{{ link }}">اتصل بالمكتب</a>{% endif %}
+    </div>
+    {% if !site.license_no.is_empty() %}<p class="when" style="margin-top:20px">وسيط عقاري مرخّص، رخصة فال <span dir="ltr">{{ site.license_no }}</span></p>{% endif %}
+  </div>
+</main>
+
+{% if !others.is_empty() %}
+<section class="block" id="properties">
+  <div class="wrap">
+    <h2>عروض أخرى لدى {{ site.company_name }}</h2>
+    <div class="props">
+      {% for p in others %}
+      <article class="prop">
+        <div class="band"></div>
+        <div class="body">
+          {% if !p.offer_type.is_empty() %}<span class="type">{{ p.offer_type }}</span>{% endif %}
+          <h3><a href="{{ p.path() }}">{{ p.title() }}</a></h3>
+          {% if !p.price.is_empty() %}<div class="price">{{ p.price }}</div>{% endif %}
+        </div>
+      </article>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+{% endif %}
+
+<footer>
+  <div class="wrap">
+    <span>© {{ site.company_name }}</span>
+    <span>الموقع من <a href="https://aqrgo.com" rel="noopener">AQRGO</a></span>
+  </div>
+</footer>
+</body>
+</html>
